@@ -14,7 +14,7 @@
 void hdsa_allocator_stack_init_external(hdsa_Allocator_Stack* const self, void* buffer, ptrdiff_t size)
 {
     HDSA_BASIC_ASSERT((self), "The Allocator_Stack pointer is null.\n");
-    HDSA_BASIC_ASSERT((size > -1), "The buffer size to initialize the Allocator_Stack is less than 1.\n");
+    HDSA_BASIC_ASSERT((size > -1), "The buffer size to initialize the Allocator_Stack is less than 0.\n");
 
     hdsa_allocator_virtual_init_external(&self->v_alloc, buffer, size);
     self->start_offset = 0;

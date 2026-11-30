@@ -1,5 +1,5 @@
-#ifndef HDSA_ALLOCATOR_FREE_LIST_H
-#define HDSA_ALLOCATOR_FREE_LIST_H
+#ifndef HDSA_ALLOCATOR_LIST_H
+#define HDSA_ALLOCATOR_LIST_H
 
 #include <stdio.h>
 
@@ -65,7 +65,7 @@ typedef enum hdsa_Allocator_Placement_Policy
  *
  * 1) External sets a user-provided buffer that doesn't grow.
  *
- * 2) Static uses the internal Allocator Virtual to do a virtual memory
+ * 2) Static uses the internal Allocator_Virtual to do a virtual memory
  * allocation and create a "Memory Block" with it. The maximum size this block
  * will have is called "reserved memory", and the current usable memory in the
  * block (that can grow as long as it doesn't go beyond reserved) is called
@@ -86,7 +86,7 @@ typedef enum hdsa_Allocator_Placement_Policy
  * If it's null it means the allocator has no nodes at all, or all the free
  * already turned into used nodes.
  *
- * "used_head" Head of the used list of nodes. the Allocator_List is
+ * "used_head" Head of the used list of nodes. The Allocator_List is
  * initialized with used_head being null. If it's null it means all nodes are
  * free nodes or the allocator has no nodes at all.
  *
@@ -164,7 +164,7 @@ typedef struct hdsa_Allocator_List_Used
  * @brief It initializes the Allocator_List with an existing buffer of a
  * certain size.
  * @param[in] self Allocator_List pointer, must not be null.
- * @param[in] buff Buffer being assigned to the Allocator_Free_List. It can be
+ * @param[in] buff Buffer being assigned to the Allocator_List. It can be
  * null but make sure to change it later on. If it is null or size is 0, all
  * the allocator's data is set to 0/null.
  * @param[in] size Size of the buffer in bytes, must be at least 0.
@@ -329,4 +329,4 @@ bool hdsa_allocator_list_generic_function
 hdsa_Allocator_Interface hdsa_allocator_list_create_interface(const hdsa_Allocator_List* const self);
 
 
-#endif // HDSA_ALLOCATOR_FREE_LIST_H
+#endif // HDSA_ALLOCATOR_LIST_H

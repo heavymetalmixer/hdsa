@@ -30,12 +30,18 @@ typedef struct hdsa_Allocator_List_Footer
  * @param[in] new_node Node to add to the free list, if it's null or the
  * same as self-head this function does nothing.
  */
-static void hdsa_allocator_list_free_list_add(hdsa_Allocator_List* const self, hdsa_Allocator_List_Free* const new_node)
+static void hdsa_allocator_list_free_list_add(hdsa_Allocator_List* const self, hdsa_Allocator_List_Free* const * const new_node)
 {
     HDSA_BASIC_ASSERT((self), "The Allocator_List pointer is null.\n");
     HDSA_BASIC_ASSERT((new_node), "new_node is null.\n");
+    HDSA_BASIC_ASSERT((*new_node), "*new_node is null.\n");
 
-    if (self->head == new_node)
+    if (!(*new_node))
+    {
+        return;
+    }
+
+    if (self->head == (*new_node))
     {
         puts("The tail and new_node are the same, no new node will be inserted in the free list.\n");
         return;
@@ -43,7 +49,7 @@ static void hdsa_allocator_list_free_list_add(hdsa_Allocator_List* const self, h
 
     if (!self->head)
     {
-        self->head = new_node;
+        self->head = (*new_node);
         self->head->previous = (hdsa_Allocator_List_Free*)0;
         self->head->next = (hdsa_Allocator_List_Free*)0;
         return;
@@ -53,13 +59,13 @@ static void hdsa_allocator_list_free_list_add(hdsa_Allocator_List* const self, h
 
     if (head_next)
     {
-        head_next->previous = new_node;
+        head_next->previous = (*new_node);
     }
 
-    new_node->next = head_next;
+    (*new_node)->next = head_next;
 
-    self->head->next = new_node;
-    new_node->previous = self->head;
+    self->head->next = (*new_node);
+    (*new_node)->previous = self->head;
 }
 
 /**
@@ -136,6 +142,17 @@ static void hdsa_allocator_list_used_list_add(hdsa_Allocator_List* const self, h
     HDSA_BASIC_ASSERT((*new_node), "*new_node is null.\n");
     HDSA_BASIC_ASSERT(((ptrdiff_t)(*new_node) != (ptrdiff_t)self->used_head), "*new_node is self->used_head.\n");
 
+    if (!(*new_node))
+    {
+        return;
+    }
+
+    if (self->used_head == *new_node)
+    {
+        puts("The tail and new_node are the same, no new node will be inserted in the used list.\n");
+        return;
+    }
+
     if (!self->used_head)
     {
         self->used_head = *new_node;
@@ -162,18 +179,43 @@ static void hdsa_allocator_list_used_list_remove(hdsa_Allocator_List* const self
     HDSA_BASIC_ASSERT((delete_node), "delete_node is null.\n");
     HDSA_BASIC_ASSERT((*delete_node), "The pointer delete_node is pointing to is null.\n");
 
+    if (!(*delete_node))
+    {
+        return;
+    }
+
+    hdsa_Allocator_List_Used* next_node = (*delete_node)->next;
+
+    if (self->used_head == (*delete_node))
+    {
+        self->used_head->next = (hdsa_Allocator_List_Used*)0;
+        self->used_head = next_node;
+
+        return;
+    }
+
+    if ((*previous_node) == self->used_head)
+    {
+        self->used_head->next = next_node;
+        (*delete_node)->next = (hdsa_Allocator_List_Used*)0;
+
+        return;
+    }
+
     if (!(*previous_node))
     {
-        HDSA_BASIC_ASSERT(((ptrdiff_t)(*delete_node) == (ptrdiff_t)self->used_head), "*previous_node is null, but *delete_node and self->head aren't the same node.\n");
-
-        self->used_head = self->used_head->next;
+        self->used_head = next_node;
         (*delete_node)->next = (hdsa_Allocator_List_Used*)0;
         return;
     }
 
     HDSA_BASIC_ASSERT(((ptrdiff_t)(*previous_node)->next == (ptrdiff_t)(*delete_node)), "*delete_node isn't the next of *previous_node");
 
-    hdsa_Allocator_List_Used* next_node = (*delete_node)->next;
+    if ((*previous_node))
+    {
+        (*previous_node)->next = next_node;
+    }
+
     (*previous_node)->next = next_node;
     (*delete_node)->next = (hdsa_Allocator_List_Used*)0;
 
@@ -279,7 +321,7 @@ static bool hdsa_allocator_list_create_free_node
             new_node->next = (hdsa_Allocator_List_Free*)0;
 
             hdsa_allocator_list_create_footer(&new_node, new_node->section_size, &new_footer);
-            hdsa_allocator_list_free_list_add(self, new_node);
+            hdsa_allocator_list_free_list_add(self, &new_node);
 
             self->allocated_offset += (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) ? ((ptrdiff_t)new_node - ((ptrdiff_t)self->v_alloc.last_block + self->allocated_offset)) : ((ptrdiff_t)new_node - (ptrdiff_t)self->v_alloc.buffer);
 
@@ -305,7 +347,7 @@ static bool hdsa_allocator_list_create_free_node
         new_node->next = (hdsa_Allocator_List_Free*)0;
 
         hdsa_allocator_list_create_footer(&new_node, new_node->section_size, &new_footer);
-        hdsa_allocator_list_free_list_add(self, new_node);
+        hdsa_allocator_list_free_list_add(self, &new_node);
 
         if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
         {
@@ -349,7 +391,7 @@ static bool hdsa_allocator_list_create_free_node
      * node_offsets are correct.
      */
     hdsa_allocator_list_create_footer(&new_node, new_node->section_size, &new_footer);
-    hdsa_allocator_list_free_list_add(self, new_node);
+    hdsa_allocator_list_free_list_add(self, &new_node);
 
     if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
     {
@@ -368,10 +410,11 @@ static bool hdsa_allocator_list_create_free_node
  * @brief It initializes the Allocator_List with an existing buffer of a
  * certain size.
  * @param[in] self Allocator_List pointer, must not be null.
- * @param[in] buff Buffer being assigned to the Allocator_Free_List. It can be
+ * @param[in] buff Buffer being assigned to the Allocator_List. It can be
  * null but make sure to change it later on. If it is null or size is 0, all
  * the allocator's data is set to 0/null.
  * @param[in] size Size of the buffer in bytes, must be at least 0.
+ * @param[in] error_out The error struct pointer, must not be null.
  * @returns True if the first node creation succeeds, false otherwise.
  */
 bool hdsa_allocator_list_init_external
@@ -384,7 +427,7 @@ bool hdsa_allocator_list_init_external
 )
 {
     HDSA_BASIC_ASSERT((self), "The Allocator_List pointer is null.\n");
-    HDSA_BASIC_ASSERT((size > -1), "The buffer size to initialize the Allocator_List is less than 1.\n");
+    HDSA_BASIC_ASSERT((size > -1), "The buffer size to initialize the Allocator_List is less than 0.\n");
     HDSA_BASIC_ASSERT(((policy == HDSA_ALLOCATOR_FIND_BEST) || (policy == HDSA_ALLOCATOR_FIND_FIRST)), "Incorrect value for the Placement_Policy.\n");
 
     hdsa_allocator_virtual_init_external(&self->v_alloc, buffer, size);
@@ -395,7 +438,7 @@ bool hdsa_allocator_list_init_external
     self->head = (hdsa_Allocator_List_Free*)0;
     self->used_head = (hdsa_Allocator_List_Used*)0;
 
-    if (buffer)
+    if (buffer && (size > 0))
     {
         hdsa_Allocator_List_Free* dummy_node = (hdsa_Allocator_List_Free*)0;
 
@@ -713,7 +756,7 @@ bool hdsa_allocator_list_allocate(hdsa_Allocator_List* const self, ptrdiff_t siz
         {
             if(!self->v_alloc.last_block)
             {
-                if (!hdsa_allocator_list_init_static(self, maximum_size * 4, maximum_size, HDSA_ALLOCATOR_FIND_BEST, error_out))
+                if (!hdsa_allocator_list_init_static(self, maximum_size * 4, maximum_size, self->policy, error_out))
                 {
                     *allocation_out = (void*)0;
                     return false;
@@ -1195,7 +1238,7 @@ void hdsa_allocator_list_deallocate(hdsa_Allocator_List* const self, const void*
 
     hdsa_Allocator_List_Footer* dummy_footer = (hdsa_Allocator_List_Footer*)0;
     hdsa_allocator_list_create_footer(&free_node, free_node->section_size, &dummy_footer);
-    hdsa_allocator_list_free_list_add(self, free_node);
+    hdsa_allocator_list_free_list_add(self, &free_node);
 
     printf("used_node: %p\n", (void*)used_node);
     printf("free_node: %p\n", (void*)free_node);

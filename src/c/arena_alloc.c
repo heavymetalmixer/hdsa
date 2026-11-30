@@ -12,7 +12,7 @@
 void hdsa_allocator_arena_init_external(hdsa_Allocator_Arena* const self, void* buffer, ptrdiff_t size)
 {
     HDSA_BASIC_ASSERT((self), "The Allocator_Arena pointer is null.\n");
-    HDSA_BASIC_ASSERT((size > -1), "The buffer size to initialize the Allocator_Arena is less than 1.\n");
+    HDSA_BASIC_ASSERT((size > -1), "The buffer size to initialize the Allocator_Arena is less than 0.\n");
 
     hdsa_allocator_virtual_init_external(&self->v_alloc, buffer, size);
     self->previous_offset = 0;

@@ -51,6 +51,7 @@ set(SOURCE_FILES
     src/c/arena_alloc.c
     src/c/stack_alloc.c
     src/c/list_alloc.c
+    src/c/pool_alloc.c
     src/c/dynamic_array.c
     src/hdsa.c)
 
