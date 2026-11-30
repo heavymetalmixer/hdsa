@@ -344,7 +344,7 @@ void hdsa_allocator_virtual_give_back_memory(hdsa_Allocator_Virtual* const self)
  * null.
  * @returns True if resizing succeeds in any of its variants, false otherwise.
  */
-bool hdsa_allocator_virtual_resize(hdsa_Allocator_Virtual* const self, ptrdiff_t new_size, void** const allocation_out, hdsa_Error* const error_out);
+bool hdsa_allocator_virtual_reallocate(hdsa_Allocator_Virtual* const self, ptrdiff_t new_size, void** const allocation_out, hdsa_Error* const error_out);
 
 /**
  * @brief Generic wrapper function for the Allocator_Interface. It has all the

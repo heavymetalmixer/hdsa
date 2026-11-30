@@ -521,7 +521,7 @@ void hdsa_allocator_stack_give_back_memory(hdsa_Allocator_Stack* const self)
  * @param[out] error_out Pointer to the error struct, must not be null;
  * @returns True if resizing succeeds in any of its variants, false otherwise.
  */
-bool hdsa_allocator_stack_resize
+bool hdsa_allocator_stack_reallocate
 (
     hdsa_Allocator_Stack* const self,
     void** const old_memory,
@@ -816,9 +816,9 @@ bool hdsa_allocator_stack_generic_function
             return true;
         } break;
 
-        case HDSA_ALLOCATION_TYPE_RESIZE:
+        case HDSA_ALLOCATION_TYPE_REALLOCATION:
         {
-            return hdsa_allocator_stack_resize((hdsa_Allocator_Stack* const)allocator, old_allocation, old_size, new_size, new_alignment, allocation_out, error_out);
+            return hdsa_allocator_stack_reallocate((hdsa_Allocator_Stack* const)allocator, old_allocation, old_size, new_size, new_alignment, allocation_out, error_out);
         } break;
 
         default:

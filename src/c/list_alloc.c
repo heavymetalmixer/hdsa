@@ -1176,9 +1176,7 @@ static void hdsa_allocator_list_coalescence(hdsa_Allocator_List* const self, hds
 /**
  * @brief Deallocates a used node if the user-provided pointer is a used node.
  * @param[in] self Allocator_List pointer, must not be null.
- * @param[in] ptr Pointer to the pointer being used byt the user. Both ptr and
- * *ptr must not be null. If the deallocation succeeds, then *ptr is set to
- * null.
+ * @param[in] ptr Pointer being used byt the user, must not be null.
  */
 void hdsa_allocator_list_deallocate(hdsa_Allocator_List* const self, const void* const ptr)
 {
@@ -1310,7 +1308,7 @@ void hdsa_allocator_list_reset(hdsa_Allocator_List* const self)
 }
 
 /**
- * @brief It deallocates all the memory blocks and sets all the data in the
+ * @brief It deallocates last_block in Static Mode and sets all the data in the
  * allocator and "v_alloc" to 0/null.
  *
  * For External mode the pointer to the buffer is set to null.
@@ -1338,8 +1336,9 @@ void hdsa_allocator_list_give_back_memory(hdsa_Allocator_List* const self)
  * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
  * there's no data copying.
  *
- * 2) On the other hand, if it ends up being the latest allocation then only
- * resize the latest allocation, no data copying is done.
+ * 2) Unlike resize in other allocators in this library, this version always does
+ * a copy of the data to a different node, regardless if *old_memory is the
+ * latest allocation or not.
  *
  * Given that this function looks for the user-provided pointer to be a node
  * inside the used list before doing anything else, it's quite slow if you
@@ -1365,14 +1364,10 @@ void hdsa_allocator_list_give_back_memory(hdsa_Allocator_List* const self)
  * If the allocation fails, the pointer allocation_out is pointing to is set to
  * null. If both sizes and aligments are the same (old_memory has its own
  * alignment), or new_size is 0 then allocation_out will point to old_memory.
- *
- * Unlike resize in other allocators in this library, this version always does
- * a copy of the data to a different node, regardless if *old_memory is the
- * latest allocation or not.
  * @param[out] error_out Pointer to the error struct, must not be null;
  * @returns True if resizing succeeds in any of its variants, false otherwise.
  */
-bool hdsa_allocator_list_resize
+bool hdsa_allocator_list_reallocate
 (
     hdsa_Allocator_List* const self,
     void** const old_memory,
@@ -1546,9 +1541,9 @@ bool hdsa_allocator_list_generic_function
             return true;
         } break;
 
-        case HDSA_ALLOCATION_TYPE_RESIZE:
+        case HDSA_ALLOCATION_TYPE_REALLOCATION:
         {
-            return hdsa_allocator_list_resize((hdsa_Allocator_List* const)allocator, old_allocation, new_size, new_alignment, allocation_out, error_out);
+            return hdsa_allocator_list_reallocate((hdsa_Allocator_List* const)allocator, old_allocation, new_size, new_alignment, allocation_out, error_out);
         } break;
 
         default:

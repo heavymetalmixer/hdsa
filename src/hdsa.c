@@ -285,7 +285,7 @@ int main(void)
     printf("\nus before resizing: %p\n", (void*)us);
 
     short* temp_buff;
-    hdsa_allocator_list_resize(&list, (void**)&us, (ptrdiff_t)sizeof(short) * 16, (ptrdiff_t)_Alignof(short), (void**)&temp_buff, &error_struct);
+    hdsa_allocator_list_reallocate(&list, (void**)&us, (ptrdiff_t)sizeof(short) * 16, (ptrdiff_t)_Alignof(short), (void**)&temp_buff, &error_struct);
 
     printf("us after resizing: %p\n", (void*)us);
     printf("temp_buff: %p\n", (void*)temp_buff);

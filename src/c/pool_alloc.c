@@ -498,10 +498,8 @@ bool hdsa_allocator_pool_allocate(hdsa_Allocator_Pool* const self, void** const 
 
 /**
  * @brief Deallocates a used node if the user-provided pointer is a used node.
- * @param[in] self Allocator_Pool pointer, must not be null.
- * @param[in] ptr Pointer to the pointer being used byt the user. Both ptr and
- * *ptr must not be null. If the deallocation succeeds, then *ptr is set to
- * null.
+ * @param[in] self Allocator_List pointer, must not be null.
+ * @param[in] ptr Pointer being used byt the user, must not be null.
  */
 void hdsa_allocator_pool_deallocate(hdsa_Allocator_Pool* const self, const void* const ptr)
 {
@@ -564,323 +562,295 @@ void hdsa_allocator_pool_deallocate(hdsa_Allocator_Pool* const self, const void*
     printf("used_total: %lld\n", self->used_total);
 }
 
-// /**
-//  * @brief In External mode it resets everything to 0 except
-//  * self->v_alloc.committed total, the placement policy and the buffer/memory
-//  * block. Then self->head is set to a node that covers the entire buffer (or
-//  * the rest of the memory block after its header in Static Mode).
-//  * @param[in] self Allocator_Pool pointer, must not be null.
-//  */
-// void hdsa_allocator_pool_reset(hdsa_Allocator_Pool* const self)
-// {
-//     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
+/**
+ * @brief In External mode it resets everything to 0 except
+ * self->v_alloc.committed total and the buffer/memory block. Then self->head
+ * is set to a node that covers the entire buffer (or the rest of the memory
+ * block after its header in Static Mode).
+ * @param[in] self Allocator_Pool pointer, must not be null.
+ */
+void hdsa_allocator_pool_reset(hdsa_Allocator_Pool* const self)
+{
+    HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
 
-//     printf(".............................. LIST RESET ..................................\n");
+    printf(".............................. LIST RESET ..................................\n");
 
-//     hdsa_allocator_virtual_reset(&self->v_alloc);
+    hdsa_allocator_virtual_reset(&self->v_alloc);
 
-//     if (!self->v_alloc.last_block) // External mode always has a null last block
-//     {
-//         self->allocation_amount = 0;
-//         self->used_total = 0;
-//         self->allocated_offset = 0;
-//         self->head = (hdsa_Allocator_Pool_Free*)0;
-//         self->used_head = (hdsa_Allocator_Pool_Used*)0;
+    if (!self->v_alloc.last_block) // External mode always has a null last block
+    {
+        self->allocation_amount = 0;
+        self->used_total = 0;
+        self->head = (hdsa_Allocator_Pool_Free*)0;
+        self->used_head = (hdsa_Allocator_Pool_Used*)0;
 
-//         // Setting up the first node
-//         self->head = (hdsa_Allocator_Pool_Free*)self->v_alloc.buffer;
+        // Setting up the first node
+        self->head = (hdsa_Allocator_Pool_Free*)self->v_alloc.buffer;
 
-//         if (self->v_alloc.buffer)
-//         {
-//             hdsa_Allocator_Pool_Free* dummy_node = (hdsa_Allocator_Pool_Free*)0;
-//             hdsa_Error dummy_error;
-//             hdsa_allocator_pool_create_free_node(self, &self->head, self->v_alloc.committed_total, &dummy_node, &dummy_error);
-//         }
+        if (self->v_alloc.buffer)
+        {
+            hdsa_Error dummy_error;
+            hdsa_allocator_pool_create_free_nodes(self, &dummy_error);
+        }
 
-//         puts("The Allocator_Pool was empty or in External mode when trying to reset it. All the allocator data was set to 0 and a single free node was a assigned to self->head.\n");
+        puts("The Allocator_Pool was empty or in External mode when trying to reset it. All the allocator data was set to 0 and a single free node was a assigned to self->head.\n");
 
-//         return;
-//     }
+        return;
+    }
 
-//     self->head = (hdsa_Allocator_Pool_Free*)0;
-//     self->used_head = (hdsa_Allocator_Pool_Used*)0;
-//     self->v_alloc.last_block->used_block = (ptrdiff_t)sizeof(hdsa_Allocator_Memory_Block);
-//     self->used_total = self->v_alloc.last_block->used_block;
+    self->head = (hdsa_Allocator_Pool_Free*)0;
+    self->used_head = (hdsa_Allocator_Pool_Used*)0;
+    self->v_alloc.last_block->used_block = (ptrdiff_t)sizeof(hdsa_Allocator_Memory_Block);
+    self->used_total = self->v_alloc.last_block->used_block;
 
-//     hdsa_Allocator_Pool_Free* dummy_node = (hdsa_Allocator_Pool_Free*)0;
-//     hdsa_Error dummy_error;
-//     hdsa_allocator_pool_create_free_node(self, &self->head, 1, &dummy_node, &dummy_error);
-//     self->allocation_amount = 1;
+    hdsa_Error dummy_error;
+    hdsa_allocator_pool_create_free_nodes(self, &dummy_error);
+    self->allocation_amount = 1;
 
-//     puts("The Allocator_Pool has been reset!\n");
-// }
+    puts("The Allocator_Pool has been reset!\n");
+}
 
-// /**
-//  * @brief It deallocates all the memory blocks and sets all the data in the
-//  * allocator and "v_alloc" to 0/null.
-//  *
-//  * For External mode the pointer to the buffer is set to null.
-//  * @param[in] self The Allocator_Stack pointer, must not be null.
-//  */
-// void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self)
-// {
-//     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
+/**
+ * @brief It deallocates all the memory blocks and sets all the data in the
+ * allocator and "v_alloc" to 0/null.
+ *
+ * For External mode the pointer to the buffer is set to null.
+ * @param[in] self The Allocator_Stack pointer, must not be null.
+ */
+void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self)
+{
+    HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
 
-//     hdsa_allocator_virtual_give_back_memory(&self->v_alloc);
+    hdsa_allocator_virtual_give_back_memory(&self->v_alloc);
 
-//     self->allocated_offset = 0;
-//     self->allocation_amount = 0;
-//     self->head = (hdsa_Allocator_Pool_Free*)0;
-//     self->used_head = (hdsa_Allocator_Pool_Used*)0;
-//     self->used_total = 0;
+    self->allocation_amount = 0;
+    self->head = (hdsa_Allocator_Pool_Free*)0;
+    self->used_head = (hdsa_Allocator_Pool_Used*)0;
+    self->used_total = 0;
 
-//     puts("All the memory in the Allocator_Pool was given back to the OS or user.\n");
-// }
+    puts("All the memory in the Allocator_Pool was given back to the OS or user.\n");
+}
 
-// /**
-//  * @brief Usually it does a new allocation, copies the data from the existing
-//  * one and does a deallocation, but it's more complicated than that:
-//  *
-//  * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
-//  * there's no data copying.
-//  *
-//  * 2) On the other hand, if it ends up being the latest allocation then only
-//  * resize the latest allocation, no data copying is done.
-//  *
-//  * Given that this function looks for the user-provided pointer to be a node
-//  * inside the used list before doing anything else, it's quite slow if you
-//  * wanna use it for anything that isn't reallocating the data inside
-//  * old_memory in another node.
-//  * @param[in] self The Allocator_Pool pointer, must not be null.
-//  * @param[in] old_memory The existing allocation pointer. *old_memory can be
-//  * null, if so, only the new allocation is done.
-//  * @param[in] old_size Size of the existing allocation, must not be negative.
-//  * It will be rounded up to a multiple of hdsa_Allocator_Pool_Free's
-//  * alignment. If both sizes after the rounding end up being the same,
-//  * this function does nothing and allocation_out will point to old_memory.
-//  * @param[in] new_size New size for the allocation, must not be negative.
-//  * If it's 0 old_memory is deallocated and both old_memory and the pointer
-//  * allocation_out is pointing to are set to null. If it's at least 1 it will
-//  * be rounded up to a multiple of hdsa_Allocator_Pool_Free's alignment.
-//  * @param[in] new_alignment Alignment for the new allocation or resizing, must
-//  * be at least 1, and it will be rounded up to hdsa_Allocator_Pool_Free's
-//  * alignment.
-//  * @param[out] allocation_out Output pointer to pointer for the allocation,
-//  * must not be null.
-//  *
-//  * If the allocation fails, the pointer allocation_out is pointing to is set to
-//  * null. If both sizes and aligments are the same (old_memory has its own
-//  * alignment), or new_size is 0 then allocation_out will point to old_memory.
-//  *
-//  * Unlike resize in other allocators in this library, this version always does
-//  * a copy of the data to a different node, regardless if *old_memory is the
-//  * latest allocation or not.
-//  * @param[out] error_out Pointer to the error struct, must not be null;
-//  * @returns True if resizing succeeds in any of its variants, false otherwise.
-//  */
-// bool hdsa_allocator_pool_resize
-// (
-//     hdsa_Allocator_Pool* const self,
-//     void** const old_memory,
-//     ptrdiff_t new_size,
-//     ptrdiff_t new_alignment,
-//     void** const allocation_out,
-//     hdsa_Error* const error_out
-// )
-// {
-//     HDSA_BASIC_ASSERT((error_out), "The error struct must not be null.\n");
-//     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
-//     HDSA_BASIC_ASSERT((allocation_out), "The allocation_out pointer is null.\n");
-//     HDSA_BASIC_ASSERT((old_memory), "The old_memory pointer is null.\n");
-//     HDSA_BASIC_ASSERT((self->v_alloc.committed_total > 0), "The committed_total is 0 or negative.\n");
-//     HDSA_BASIC_ASSERT((new_size > -1), "The size for the resized/new allocation can't be negative.\n");
-//     HDSA_BASIC_ASSERT((new_alignment > 0), "The new alignment can't be negative nor 0.\n");
+/**
+ * @brief Usually it does a new allocation, copies the data from the existing
+ * one and does a deallocation, but it's more complicated than that:
+ *
+ * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
+ * there's no data copying.
+ *
+ * 2) On the other hand, if it ends up being the latest allocation then only
+ * resize the latest allocation, no data copying is done.
+ *
+ * Given that this function looks for the user-provided pointer to be a node
+ * inside the used list before doing anything else, it's quite slow if you
+ * wanna use it for anything that isn't reallocating the data inside
+ * old_memory in another node.
+ * @param[in] self The Allocator_Pool pointer, must not be null.
+ * @param[in] old_memory The existing allocation pointer. *old_memory can be
+ * null, if so, only the new allocation is done.
+ * @param[in] new_size Must not be negative. If it's 0 old_memory is
+ * deallocated and both old_memory and the pointer allocation_out is pointing
+ * to are set to null. If it's bigger than 0 then a reallocation happens.
+ * @param[in] new_alignment Alignment for the new allocation or resizing, must
+ * be at least 1, and it will be rounded up to hdsa_Allocator_Pool_Free's
+ * alignment.
+ * @param[out] allocation_out Output pointer to pointer for the allocation,
+ * must not be null.
+ *
+ * If the allocation fails, the pointer allocation_out is pointing to is set to
+ * null. If both sizes and aligments are the same (old_memory has its own
+ * alignment), or new_size is 0 then allocation_out will point to old_memory.
+ *
+ * Unlike resize in other allocators in this library, this version always does
+ * a copy of the data to a different node, regardless if *old_memory is the
+ * latest allocation or not.
+ * @param[out] error_out Pointer to the error struct, must not be null;
+ * @returns True if resizing succeeds in any of its variants, false otherwise.
+ */
+bool hdsa_allocator_pool_reallocate
+(
+    hdsa_Allocator_Pool* const self,
+    void** const old_memory,
+    ptrdiff_t new_size,
+    void** const allocation_out,
+    hdsa_Error* const error_out
+)
+{
+    HDSA_BASIC_ASSERT((error_out), "The error struct must not be null.\n");
+    HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
+    HDSA_BASIC_ASSERT((allocation_out), "The allocation_out pointer is null.\n");
+    HDSA_BASIC_ASSERT((old_memory), "The old_memory pointer is null.\n");
+    HDSA_BASIC_ASSERT((new_size > -1), "The size for the resized/new allocation can't be negative.\n");
+    HDSA_BASIC_ASSERT((self->v_alloc.committed_total > 0), "The committed_total is 0 or negative.\n");
 
-//     puts("*****************   LIST RESIZING!   ******************\n");
+    puts("*****************   LIST RESIZING!   ******************\n");
 
-//     void* new_memory = (void*)0;
-//     ptrdiff_t real_new_alignment = hdsa_common_round_to_multiple(new_alignment, (ptrdiff_t)_Alignof(hdsa_Allocator_Pool_Free));
-//     new_size = hdsa_common_round_to_multiple(new_size, (ptrdiff_t)_Alignof(hdsa_Allocator_Pool_Free));
+    void* new_memory = (void*)0;
+    hdsa_Allocator_Pool_Used* old_node = (hdsa_Allocator_Pool_Used*)0;
+    hdsa_Allocator_Pool_Used* used_node = (hdsa_Allocator_Pool_Used*)0;
 
-//     hdsa_Allocator_Pool_Used* old_node = (hdsa_Allocator_Pool_Used*)0;
-//     hdsa_Allocator_Pool_Used* used_node = (hdsa_Allocator_Pool_Used*)0;
+    old_node = (hdsa_Allocator_Pool_Used*)((ptrdiff_t)*old_memory - (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Used));
+    used_node = self->used_head;
 
-//     old_node = (hdsa_Allocator_Pool_Used*)((ptrdiff_t)*old_memory - (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Used));
-//     used_node = self->used_head;
+    // Find if ptr/used_node is really inside this allocator, and if so, where
+    while (used_node && ((ptrdiff_t)used_node != (ptrdiff_t)old_node))
+    {
+        used_node = used_node->next;
+    }
 
-//     // Find if ptr/used_node is really inside this allocator, and if so, where
-//     while (used_node && ((ptrdiff_t)used_node != (ptrdiff_t)old_node))
-//     {
-//         used_node = used_node->next;
-//     }
+    if ((ptrdiff_t)used_node != (ptrdiff_t)old_node)
+    {
+        error_out->code = HDSA_ERROR_ALLOCATION_EXISTING_NODE_NOT_FOUND;
+        HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 3, "The Allocator_Pool couldn't find a used node that matches the pointer *old_memory.");
 
-//     if ((ptrdiff_t)used_node != (ptrdiff_t)old_node)
-//     {
-//         error_out->code = HDSA_ERROR_ALLOCATION_EXISTING_NODE_NOT_FOUND;
-//         HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 3, "The Allocator_Pool couldn't find a used node that matches the pointer *old_memory.");
+        *allocation_out = (void*)0;
+        return false;
+    }
 
-//         *allocation_out = (void*)0;
-//         return false;
-//     }
+    /**
+     * The new size being 0 means only deallocation, and if succeeds
+     * *old_memory and *allocation_out are set to null.
+     */
+    if (new_size == 0)
+    {
+        hdsa_allocator_pool_deallocate(self, old_memory);
+        *allocation_out = *old_memory;
+        error_out->code = HDSA_ERROR_SUCCESS;
 
-//     ptrdiff_t old_size = hdsa_common_round_to_multiple(old_node->section_size, (ptrdiff_t)_Alignof(hdsa_Allocator_Pool_Free));
+        return true;
+    }
 
-//     // If both sizes are the same nothing is done
-//     if (old_size == new_size)
-//     {
-//         error_out->code = HDSA_ERROR_SUCCESS;
-//         *allocation_out = *old_memory;
+    if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
+    {
+        if (!self->v_alloc.last_block)
+        {
+            ptrdiff_t node_size =  (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Free) + self->object_size;
 
-//         return true;
-//     }
+            if (!hdsa_allocator_pool_init_static(self, node_size * 4, node_size, self->object_size, self->object_alignment, error_out))
+            {
+                *allocation_out = (void*)0;
+                return false;
+            }
+        }
+    }
+    else
+    {
+        if (!self->v_alloc.buffer)
+        {
+            self->allocation_amount = 0;
+            self->head = (hdsa_Allocator_Pool_Free*)0;
+            self->used_head = (hdsa_Allocator_Pool_Used*)0;
+            self->used_total = 0;
 
-//     /**
-//      * The new size being 0 means only deallocation, and if succeeds
-//      * *old_memory and *allocation_out are set to null.
-//      */
-//     if (new_size == 0)
-//     {
-//         hdsa_allocator_pool_deallocate(self, old_memory);
-//         *allocation_out = *old_memory;
-//         error_out->code = HDSA_ERROR_SUCCESS;
+            self->v_alloc.reserved_total = 0;
+            self->v_alloc.committed_total = 0;
+            self->v_alloc.last_block = (hdsa_Allocator_Memory_Block*)0;
 
-//         return true;
-//     }
+            error_out->code = HDSA_ERROR_ALLOCATION_NULL_BUFFER;
+            HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 13, "While in External mode the Allocator_Pool has a null buffer when trying to resize an allocation.");
 
-//     if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
-//     {
-//         if (!self->v_alloc.last_block)
-//         {
-//             ptrdiff_t maximum_size =  new_size + real_new_alignment - 1;
+            *allocation_out = (void*)0;
+            return false;
+        }
+    }
 
-//             if (!hdsa_allocator_pool_init_static(self, maximum_size * 4, maximum_size, self->policy, error_out))
-//             {
-//                 *allocation_out = (void*)0;
-//                 return false;
-//             }
-//         }
-//     }
-//     else
-//     {
-//         if (!self->v_alloc.buffer)
-//         {
-//             self->allocated_offset = 0;
-//             self->allocation_amount = 0;
-//             self->head = (hdsa_Allocator_Pool_Free*)0;
-//             self->used_head = (hdsa_Allocator_Pool_Used*)0;
-//             self->used_total = 0;
+    if (!hdsa_allocator_pool_allocate(self, (void**)&new_memory, error_out))
+    {
+        *allocation_out = new_memory;
+        return false;
+    }
 
-//             self->v_alloc.reserved_total = 0;
-//             self->v_alloc.committed_total = 0;
-//             self->v_alloc.last_block = (hdsa_Allocator_Memory_Block*)0;
+    memcpy(new_memory, *old_memory, (size_t)self->object_size);
 
-//             error_out->code = HDSA_ERROR_ALLOCATION_NULL_BUFFER;
-//             HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 13, "While in External mode the Allocator_Pool has a null buffer when trying to resize an allocation.");
+    *allocation_out = new_memory;
+    error_out->code = HDSA_ERROR_SUCCESS;
 
-//             *allocation_out = (void*)0;
-//             return false;
-//         }
-//     }
+    return true;
+}
 
-//     if (!hdsa_allocator_pool_allocate(self, new_size, real_new_alignment, (void**)&new_memory, error_out))
-//     {
-//         *allocation_out = new_memory;
-//         return false;
-//     }
+/**
+ * @brief Generic wrapper function for the Allocator_Interface. It has all the
+ * parameters any allocation function could need, but depending on the
+ * Allocation_Type value some of the parameters will be ignored.
+ */
+bool hdsa_allocator_pool_generic_function
+(
+    void* const allocator,
+    hdsa_Allocator_Behavior alloc_func,
+    void** old_allocation,
+    ptrdiff_t old_size,
+    ptrdiff_t new_size,
+    ptrdiff_t new_alignment,
+    void** const allocation_out,
+    hdsa_Error* const error_out
+)
+{
+    HDSA_BASIC_ASSERT((error_out), "The error struct must not be null.\n");
+    HDSA_BASIC_ASSERT((allocator), "The Allocator_Stack pointer is null.\n");
+    HDSA_BASIC_ASSERT((allocation_out), "The allocation_out pointer is null.\n");
+    HDSA_BASIC_ASSERT((old_size > -1), "The size for the existing allocation can't be negative.\n");
+    HDSA_BASIC_ASSERT((new_size > -1), "The size for the resized/new allocation can't be negative.\n");
+    HDSA_BASIC_ASSERT((new_alignment > 0), "The new alignment can't be negative nor 0.\n");
 
-//     // Choose the smallest of the 2 sizes and copy the data from old_memory to new_memory
-//     ptrdiff_t copy_size = (old_size < new_size) ? old_size : new_size;
-//     memcpy(new_memory, *old_memory, (size_t)copy_size);
+    switch(alloc_func)
+    {
+        case HDSA_ALLOCATION_TYPE_ALLOCATION:
+        {
+            return hdsa_allocator_pool_allocate((hdsa_Allocator_Pool* const)allocator, allocation_out, error_out);
+        } break;
 
-//     *allocation_out = new_memory;
-//     error_out->code = HDSA_ERROR_SUCCESS;
+        case HDSA_ALLOCATION_TYPE_DEALLOCATION:
+        {
+            hdsa_allocator_pool_deallocate((hdsa_Allocator_Pool* const)allocator, old_allocation);
+            error_out->code = HDSA_ERROR_SUCCESS;
+            return true;
+        } break;
 
-//     return true;
-// }
+        case HDSA_ALLOCATION_TYPE_RESET:
+        {
+            hdsa_allocator_pool_reset((hdsa_Allocator_Pool* const)allocator);
+            error_out->code = HDSA_ERROR_SUCCESS;
 
-// /**
-//  * @brief Generic wrapper function for the Allocator_Interface. It has all the
-//  * parameters any allocation function could need, but depending on the
-//  * Allocation_Type value some of the parameters will be ignored.
-//  */
-// bool hdsa_allocator_pool_generic_function
-// (
-//     void* const allocator,
-//     hdsa_Allocator_Behavior alloc_func,
-//     void** old_allocation,
-//     ptrdiff_t old_size,
-//     ptrdiff_t new_size,
-//     ptrdiff_t new_alignment,
-//     void** const allocation_out,
-//     hdsa_Error* const error_out
-// )
-// {
-//     HDSA_BASIC_ASSERT((error_out), "The error struct must not be null.\n");
-//     HDSA_BASIC_ASSERT((allocator), "The Allocator_Stack pointer is null.\n");
-//     HDSA_BASIC_ASSERT((allocation_out), "The allocation_out pointer is null.\n");
-//     HDSA_BASIC_ASSERT((old_size > -1), "The size for the existing allocation can't be negative.\n");
-//     HDSA_BASIC_ASSERT((new_size > -1), "The size for the resized/new allocation can't be negative.\n");
-//     HDSA_BASIC_ASSERT((new_alignment > 0), "The new alignment can't be negative nor 0.\n");
+            return true;
+        } break;
 
-//     switch(alloc_func)
-//     {
-//         case HDSA_ALLOCATION_TYPE_ALLOCATION:
-//         {
-//             return hdsa_allocator_pool_allocate((hdsa_Allocator_Pool* const)allocator, new_size, new_alignment, allocation_out, error_out);
-//         } break;
+        case HDSA_ALLOCATION_TYPE_GIVE_BACK_MEMORY:
+        {
+            hdsa_allocator_pool_give_back_memory((hdsa_Allocator_Pool* const)allocator);
+            error_out->code = HDSA_ERROR_SUCCESS;
 
-//         case HDSA_ALLOCATION_TYPE_DEALLOCATION:
-//         {
-//             hdsa_allocator_pool_deallocate((hdsa_Allocator_Pool* const)allocator, old_allocation);
-//             error_out->code = HDSA_ERROR_SUCCESS;
-//             return true;
-//         } break;
+            return true;
+        } break;
 
-//         case HDSA_ALLOCATION_TYPE_RESET:
-//         {
-//             hdsa_allocator_pool_reset((hdsa_Allocator_Pool* const)allocator);
-//             error_out->code = HDSA_ERROR_SUCCESS;
+        case HDSA_ALLOCATION_TYPE_REALLOCATION:
+        {
+            return hdsa_allocator_pool_reallocate((hdsa_Allocator_Pool* const)allocator, old_allocation, new_size, allocation_out, error_out);
+        } break;
 
-//             return true;
-//         } break;
+        default:
+        {
+            error_out->code = HDSA_ERROR_NOT_IMPLEMENTED;
+            HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, Invalidad allocation type, __LINE__ - 1, "The provided allocation type doesn't exist or is yet to be implemented.");
 
-//         case HDSA_ALLOCATION_TYPE_GIVE_BACK_MEMORY:
-//         {
-//             hdsa_allocator_pool_give_back_memory((hdsa_Allocator_Pool* const)allocator);
-//             error_out->code = HDSA_ERROR_SUCCESS;
+            return false;
+        } break;
+    }
 
-//             return true;
-//         } break;
+    return false;
+}
 
-//         case HDSA_ALLOCATION_TYPE_RESIZE:
-//         {
-//             return hdsa_allocator_pool_resize((hdsa_Allocator_Pool* const)allocator, old_allocation, new_size, new_alignment, allocation_out, error_out);
-//         } break;
-
-//         default:
-//         {
-//             error_out->code = HDSA_ERROR_NOT_IMPLEMENTED;
-//             HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, Invalidad allocation type, __LINE__ - 1, "The provided allocation type doesn't exist or is yet to be implemented.");
-
-//             return false;
-//         } break;
-//     }
-
-//     return false;
-// }
-
-// /**
-//  * @brief It creates a new Allocator_Interface struct from an Allocator_Pool
-//  * pointer.
-//  * @param[in] self Pointer to the Allocator_Pool, must not be null.
-//  * @returns A copy to a new Allocator_Interface struct with self as the
-//  * "allocator", and hdsa_allocator_pool_generic_function as the
-//  * "generic_alloc_function".
-//  */
-// hdsa_Allocator_Interface hdsa_allocator_pool_create_interface(const hdsa_Allocator_Pool* const self)
-// {
-//     return (hdsa_Allocator_Interface){
-//         (void*)self,
-//         &hdsa_allocator_pool_generic_function
-//     };
-// }
+/**
+ * @brief It creates a new Allocator_Interface struct from an Allocator_Pool
+ * pointer.
+ * @param[in] self Pointer to the Allocator_Pool, must not be null.
+ * @returns A copy to a new Allocator_Interface struct with self as the
+ * "allocator", and hdsa_allocator_pool_generic_function as the
+ * "generic_alloc_function".
+ */
+hdsa_Allocator_Interface hdsa_allocator_pool_create_interface(const hdsa_Allocator_Pool* const self)
+{
+    return (hdsa_Allocator_Interface){
+        (void*)self,
+        &hdsa_allocator_pool_generic_function
+    };
+}

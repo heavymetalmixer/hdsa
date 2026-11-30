@@ -114,10 +114,17 @@ typedef struct hdsa_Allocator_Pool_Used
  * @brief It initializes the Allocator_Pool with an existing buffer of a
  * certain size.
  * @param[in] self Allocator_Pool pointer, must not be null.
- * @param[in] buff Buffer being assigned to the Allocator_Free_List. It can be
+ * @param[in] buff Buffer being assigned to the Allocator_Pool. It can be
  * null but make sure to change it later on. If it is null or size is 0, all
  * the allocator's data is set to 0/null.
- * @param[in] size Size of the buffer in bytes, must be at least 0.
+ * @param[in] buffer_size Size of the buffer in bytes, must be at least 0.
+ * @param[in] object_size Size of the data that each node will have in its
+ * section. It will be rounded up to a multiple of the alignment of
+ * hdsa_Allocator_Pool_Free.
+ * @param[in] object_alignment Alignment for the data that each node will have
+ * in its section. It will be rounded up to a multiple of the alignment of
+ * hdsa_Allocator_Pool_Free.
+ * @param[in] error_out The error struct pointer, must not be null.
  * @returns True if the first node creation succeeds, false otherwise.
  */
 bool hdsa_allocator_pool_init_external
@@ -131,19 +138,25 @@ bool hdsa_allocator_pool_init_external
 );
 
 /**
- * @brief It initializes the Allocator_Free_List with sizes for reserved and
+ * @brief It initializes the Allocator_Pool with sizes for reserved and
  * committed memory for a first virtual memory allocation inside the function.
  *
  * The allocator will only hold one Memory Block at a time so to change the
  * reserved amount, the current block must be deallocated first and then to
  * perform a new allocation with the new reserved amount.
- * @param[in] self Allocator_Free_List pointer, must not be null.
+ * @param[in] self Allocator_Pool pointer, must not be null.
  * @param[in] reserved_size Maximum size of the block in bytes, must be at
  * least 0. It will be rounded to a multiple of hdsa_virtual_granularity_size.
  *
  * If it's 0 no allocation will be done.
  * @param[in] committed_size Size of the usable block in bytes, must be at
  * least 0. It will be rounded to a multiple of hdsa_virtual_page_size.
+ * @param[in] object_size Size of the data that each node will have in its
+ * section. It will be rounded up to a multiple of the alignment of
+ * hdsa_Allocator_Pool_Free.
+ * @param[in] object_alignment Alignment for the data that each node will have
+ * in its section. It will be rounded up to a multiple of the alignment of
+ * hdsa_Allocator_Pool_Free.
  * @param[in] error_out The error struct pointer, must not be null.
  * @returns True if the first allocation and first node creation succeed, false
  * otherwise.
@@ -159,8 +172,8 @@ bool hdsa_allocator_pool_init_static
 );
 
 /**
- * @brief Allocates within a free node according to the Placement_Policy in
- * use.
+ * @brief Returns a pointer to the section of one of the used nodes to the
+ * user. All free nodes were already created in the "init" functions.
  * @param[in] self Allocator_Pool pointer, must not be null.
  * @param[out] allocation_out Output pointer for the allocation, must not be
  * null.
@@ -171,18 +184,16 @@ bool hdsa_allocator_pool_allocate(hdsa_Allocator_Pool* const self, void** const 
 
 /**
  * @brief Deallocates a used node if the user-provided pointer is a used node.
- * @param[in] self Allocator_Pool pointer, must not be null.
- * @param[in] ptr Pointer to the pointer being used byt the user. Both ptr and
- * *ptr must not be null. If the deallocation succeeds, then *ptr is set to
- * null.
+ * @param[in] self Allocator_List pointer, must not be null.
+ * @param[in] ptr Pointer being used byt the user, must not be null.
  */
 void hdsa_allocator_pool_deallocate(hdsa_Allocator_Pool* const self, const void* const ptr);
 
 /**
  * @brief In External mode it resets everything to 0 except
- * self->v_alloc.committed total, the placement policy and the buffer/memory
- * block. Then self->head is set to a node that covers the entire buffer (or
- * the rest of the memory block after its header in Static Mode).
+ * self->v_alloc.committed total and the buffer/memory block. Then self->head
+ * is set to a node that covers the entire buffer (or the rest of the memory
+ * block after its header in Static Mode).
  * @param[in] self Allocator_Pool pointer, must not be null.
  */
 void hdsa_allocator_pool_reset(hdsa_Allocator_Pool* const self);
@@ -213,14 +224,9 @@ void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self);
  * @param[in] self The Allocator_Pool pointer, must not be null.
  * @param[in] old_memory The existing allocation pointer. *old_memory can be
  * null, if so, only the new allocation is done.
- * @param[in] old_size Size of the existing allocation, must not be negative.
- * It will be rounded up to a multiple of hdsa_Allocator_Pool_Free's
- * alignment. If both sizes after the rounding end up being the same,
- * this function does nothing and allocation_out will point to old_memory.
- * @param[in] new_size New size for the allocation, must not be negative.
- * If it's 0 old_memory is deallocated and both old_memory and the pointer
- * allocation_out is pointing to are set to null. If it's at least 1 it will
- * be rounded up to a multiple of hdsa_Allocator_Pool_Free's alignment.
+ * @param[in] new_size Must not be negative. If it's 0 old_memory is
+ * deallocated and both old_memory and the pointer allocation_out is pointing
+ * to are set to null. If it's bigger than 0 then a reallocation happens.
  * @param[in] new_alignment Alignment for the new allocation or resizing, must
  * be at least 1, and it will be rounded up to hdsa_Allocator_Pool_Free's
  * alignment.
@@ -237,12 +243,11 @@ void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self);
  * @param[out] error_out Pointer to the error struct, must not be null;
  * @returns True if resizing succeeds in any of its variants, false otherwise.
  */
-bool hdsa_allocator_pool_resize
+bool hdsa_allocator_pool_reallocate
 (
     hdsa_Allocator_Pool* const self,
     void** const old_memory,
     ptrdiff_t new_size,
-    ptrdiff_t new_alignment,
     void** const allocation_out,
     hdsa_Error* const error_out
 );

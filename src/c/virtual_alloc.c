@@ -888,7 +888,7 @@ void hdsa_allocator_virtual_give_back_memory(hdsa_Allocator_Virtual* const self)
  * null.
  * @returns True if resizing succeeds in any of its variants, false otherwise.
  */
-bool hdsa_allocator_virtual_resize(hdsa_Allocator_Virtual* const self, ptrdiff_t new_size, void** const allocation_out, hdsa_Error* const error_out)
+bool hdsa_allocator_virtual_reallocate(hdsa_Allocator_Virtual* const self, ptrdiff_t new_size, void** const allocation_out, hdsa_Error* const error_out)
 {
     HDSA_BASIC_ASSERT((error_out), "error_out must not be null.\n");
     HDSA_BASIC_ASSERT((self), "The Allocator_Virtual pointer is be null.\n");
@@ -1043,9 +1043,9 @@ bool hdsa_allocator_virtual_generic_function
             return true;
         } break;
 
-        case HDSA_ALLOCATION_TYPE_RESIZE:
+        case HDSA_ALLOCATION_TYPE_REALLOCATION:
         {
-            return hdsa_allocator_virtual_resize((hdsa_Allocator_Virtual* const)allocator, new_size, allocation_out, error_out);
+            return hdsa_allocator_virtual_reallocate((hdsa_Allocator_Virtual* const)allocator, new_size, allocation_out, error_out);
         } break;
 
         default:

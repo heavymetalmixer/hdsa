@@ -225,7 +225,7 @@ void hdsa_allocator_arena_give_back_memory(hdsa_Allocator_Arena* const self);
  * @param[out] error_out Pointer to the error struct, must not be null;
  * @returns True if resizing succeeds in any of its variants, false otherwise.
  */
-bool hdsa_allocator_arena_resize
+bool hdsa_allocator_arena_reallocate
 (
     hdsa_Allocator_Arena* const self,
     void** const old_memory,
