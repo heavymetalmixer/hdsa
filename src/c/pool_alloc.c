@@ -19,7 +19,7 @@ static void hdsa_allocator_pool_free_list_add(hdsa_Allocator_Pool* const self, h
 
     if (self->head == *new_node)
     {
-        puts("The tail and new_node are the same, no new node will be inserted in the free list.\n");
+        puts("The head and new_node are the same, no new node will be inserted in the free list.\n");
         return;
     }
 
@@ -46,7 +46,6 @@ static void hdsa_allocator_pool_free_list_remove(hdsa_Allocator_Pool* const self
     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
     HDSA_BASIC_ASSERT((self->head), "The Allocator_Pool's head is null.\n");
     HDSA_BASIC_ASSERT((previous_node), "previous_node is null.\n");
-    HDSA_BASIC_ASSERT((*previous_node), "The pointer previous_node is pointing to is null.\n");
     HDSA_BASIC_ASSERT((delete_node), "delete_node is null.\n");
     HDSA_BASIC_ASSERT((*delete_node), "The pointer delete_node is pointing to is null.\n");
 
@@ -105,7 +104,7 @@ static void hdsa_allocator_pool_used_list_add(hdsa_Allocator_Pool* const self, h
 
     if (self->used_head == *new_node)
     {
-        puts("The tail and new_node are the same, no new node will be inserted in the used list.\n");
+        puts("The head and new_node are the same, no new node will be inserted in the used list.\n");
         return;
     }
 
@@ -195,10 +194,27 @@ static bool hdsa_allocator_pool_create_free_nodes(hdsa_Allocator_Pool* const sel
 
     hdsa_Allocator_Pool_Free* previous_node = (hdsa_Allocator_Pool_Free*)0;
     hdsa_Allocator_Pool_Free* new_node = (hdsa_Allocator_Pool_Free*)0;
+    ptrdiff_t padding = 0;
     ptrdiff_t remaining_buffer_space = 0;
     ptrdiff_t node_size = (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Free) + self->object_size;
 
-    self->used_total = ((self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) && !self->used_head) ? self->v_alloc.last_block->used_block : self->used_total;
+    // if (!self->head && !self->used_head)
+    // {
+    //     self->used_total = (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) ? self->v_alloc.last_block->used_block : self->used_total;
+    // }
+    // else if (!self->head && self->used_head)
+    // {
+
+    // }
+
+    self->used_total = ((self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) && !self->head) ? self->v_alloc.last_block->used_block : self->used_total;
+    new_node = (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) ? (hdsa_Allocator_Pool_Free*)((ptrdiff_t)self->v_alloc.last_block + self->used_total) : (hdsa_Allocator_Pool_Free*)((ptrdiff_t)self->v_alloc.buffer + self->used_total);
+
+    padding = hdsa_common_padding_with_header((ptrdiff_t)new_node, (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Free), self->object_alignment);
+    new_node = (hdsa_Allocator_Pool_Free*)(((ptrdiff_t)new_node + padding) - (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Free)); // If self->object_alignment is bigger than hdsa_Allocator_Pool_Free's alignment, new_node will receive a new address in this statement.
+    self->used_total += (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) ? (((ptrdiff_t)new_node - (ptrdiff_t)self->v_alloc.last_block) - self->used_total) : (((ptrdiff_t)new_node - (ptrdiff_t)self->v_alloc.buffer) - self->used_total);
+    new_node->next = (hdsa_Allocator_Pool_Free*)0; // Gotta make sure new_node->next is reset for when hdsa_allocator_pool_reset() is called.
+
 
     remaining_buffer_space = self->v_alloc.committed_total - self->used_total;
     remaining_buffer_space = hdsa_common_round_to_multiple(remaining_buffer_space, (ptrdiff_t)_Alignof(hdsa_Allocator_Pool_Free));
@@ -212,18 +228,26 @@ static bool hdsa_allocator_pool_create_free_nodes(hdsa_Allocator_Pool* const sel
         return false;
     }
 
-    // Making sure the first node is aligned to self->object_alignment
-    new_node = (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) ? (hdsa_Allocator_Pool_Free*)(hdsa_common_align_forward((ptrdiff_t)self->v_alloc.last_block + self->used_total, self->object_alignment)) : (hdsa_Allocator_Pool_Free*)(hdsa_common_align_forward((ptrdiff_t)self->v_alloc.buffer + self->used_total, self->object_alignment));
-
     hdsa_allocator_pool_free_list_add(self, &new_node);
 
-    for (ptrdiff_t node_index = (self->used_total + node_size); node_index < remaining_buffer_space; node_index += node_size)
+    // if (!self->head && !self->used_head)
+    // {
+    //     self->used_total = (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC) ? self->v_alloc.last_block->used_block : self->used_total;
+    // }
+    // else if (!self->head && self->used_head)
+    // {
+
+    // }
+
+    // for (ptrdiff_t node_index = (self->used_total + node_size); node_index < remaining_buffer_space; node_index += node_size)
+    for (ptrdiff_t node_index = node_size; node_index < remaining_buffer_space; node_index += node_size)
     {
         previous_node = new_node;
         new_node = (hdsa_Allocator_Pool_Free*)((ptrdiff_t)new_node + node_size);
-        new_node->next = (hdsa_Allocator_Pool_Free*)0;
         previous_node->next = new_node;
     }
+
+    new_node->next = (hdsa_Allocator_Pool_Free*)0;
 
     /**
      * Once the loop ends new_node points to the last node both in the list and in
@@ -395,7 +419,7 @@ bool hdsa_allocator_pool_allocate(hdsa_Allocator_Pool* const self, void** const 
     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
     HDSA_BASIC_ASSERT((allocation_out), "The allocation_out pointer is null.\n");
 
-    puts("************************** LIST ALLOCATION ****************************\n");
+    puts("************************** POOL ALLOCATION ****************************\n");
 
     printf("allocation_amount before: %lld\n", self->allocation_amount);
 
@@ -505,7 +529,7 @@ void hdsa_allocator_pool_deallocate(hdsa_Allocator_Pool* const self, const void*
 {
     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
 
-    puts("------------------------------ LIST DEALLOCATION ----------------------------------\n");
+    puts("------------------------------ POOL DEALLOCATION ----------------------------------\n");
 
     hdsa_Allocator_Pool_Used* ptr_node = (hdsa_Allocator_Pool_Used*)0;
     hdsa_Allocator_Pool_Used* used_node = (hdsa_Allocator_Pool_Used*)0;
@@ -573,7 +597,7 @@ void hdsa_allocator_pool_reset(hdsa_Allocator_Pool* const self)
 {
     HDSA_BASIC_ASSERT((self), "The Allocator_Pool pointer is null.\n");
 
-    printf(".............................. LIST RESET ..................................\n");
+    printf(".............................. POOL RESET ..................................\n");
 
     hdsa_allocator_virtual_reset(&self->v_alloc);
 
@@ -583,9 +607,6 @@ void hdsa_allocator_pool_reset(hdsa_Allocator_Pool* const self)
         self->used_total = 0;
         self->head = (hdsa_Allocator_Pool_Free*)0;
         self->used_head = (hdsa_Allocator_Pool_Used*)0;
-
-        // Setting up the first node
-        self->head = (hdsa_Allocator_Pool_Free*)self->v_alloc.buffer;
 
         if (self->v_alloc.buffer)
         {
@@ -651,9 +672,6 @@ void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self)
  * @param[in] new_size Must not be negative. If it's 0 old_memory is
  * deallocated and both old_memory and the pointer allocation_out is pointing
  * to are set to null. If it's bigger than 0 then a reallocation happens.
- * @param[in] new_alignment Alignment for the new allocation or resizing, must
- * be at least 1, and it will be rounded up to hdsa_Allocator_Pool_Free's
- * alignment.
  * @param[out] allocation_out Output pointer to pointer for the allocation,
  * must not be null.
  *
@@ -683,7 +701,7 @@ bool hdsa_allocator_pool_reallocate
     HDSA_BASIC_ASSERT((new_size > -1), "The size for the resized/new allocation can't be negative.\n");
     HDSA_BASIC_ASSERT((self->v_alloc.committed_total > 0), "The committed_total is 0 or negative.\n");
 
-    puts("*****************   LIST RESIZING!   ******************\n");
+    puts("*****************   POOL REALLOCATION!   ******************\n");
 
     void* new_memory = (void*)0;
     hdsa_Allocator_Pool_Used* old_node = (hdsa_Allocator_Pool_Used*)0;
@@ -760,7 +778,10 @@ bool hdsa_allocator_pool_reallocate
         return false;
     }
 
-    memcpy(new_memory, *old_memory, (size_t)self->object_size);
+    if ((*old_memory))
+    {
+        memcpy(new_memory, *old_memory, (size_t)self->object_size);
+    }
 
     *allocation_out = new_memory;
     error_out->code = HDSA_ERROR_SUCCESS;

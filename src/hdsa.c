@@ -125,35 +125,32 @@ int main(void)
     hdsa_allocator_virtual_init_static(&vir, 1, 1, &error_struct);
 
 
-    hdsa_Allocator_Placement_Policy pol = HDSA_ALLOCATOR_FIND_BEST;
-    hdsa_Allocator_List list;
+    hdsa_Allocator_Pool pool;
 
-    // if (!hdsa_allocator_list_init_static(&list, 1, 1, pol, &error_struct))
+    // if (!hdsa_allocator_pool_init_static(&pool, 1, 1, (ptrdiff_t)sizeof(temp), (ptrdiff_t)_Alignof(temp), &error_struct))
     // {
     //     puts(error_struct.description);
     //     exit(1);
     // }
 
-    if (!hdsa_allocator_list_init_external(&list, hdsa_allocator_virtual_buffer(&vir), hdsa_allocator_virtual_usable_space(&vir), pol, &error_struct))
+    if (!hdsa_allocator_pool_init_external(&pool, hdsa_allocator_virtual_buffer(&vir), hdsa_allocator_virtual_usable_space(&vir), (ptrdiff_t)sizeof(temp), (ptrdiff_t)_Alignof(temp), &error_struct))
     {
         puts(error_struct.description);
         exit(1);
     }
 
 
-    printf("list's head: %p\n", (void*)list.head);
-    printf("list's used_head: %p\n", (void*)list.used_head);
-    printf("list's policy: %lld\n", (ptrdiff_t)list.policy);
-    printf("list's allocated_off_set: %lld\n", list.allocated_offset);
-    printf("list's allocation_amount: %lld\n", list.allocation_amount);
-    printf("list's used_total: %lld\n", list.used_total);
+    printf("pool's head: %p\n", (void*)pool.head);
+    printf("pool's used_head: %p\n", (void*)pool.used_head);
+    printf("pool's allocation_amount: %lld\n", pool.allocation_amount);
+    printf("pool's used_total: %lld\n", pool.used_total);
 
 
 
 
     temp* x;
 
-    if (!hdsa_allocator_list_allocate(&list, (ptrdiff_t)sizeof(temp), (ptrdiff_t)_Alignof(temp), (void**)&x, &error_struct))
+    if (!hdsa_allocator_pool_allocate(&pool, (void**)&x, &error_struct))
     {
         puts(error_struct.description);
         exit(1);
@@ -166,13 +163,13 @@ int main(void)
     printf("x->a: %d\n", x->a);
     printf("x->b: %d\n\n\n", x->b);
 
-    hdsa_allocator_list_deallocate(&list, (void*)x);
+    hdsa_allocator_pool_deallocate(&pool, (void*)x);
     x = (temp*)0;
 
 
     char* uc;
 
-    if (!hdsa_allocator_list_allocate(&list, (ptrdiff_t)sizeof(char) * 5, (ptrdiff_t)_Alignof(char), (void**)&uc, &error_struct))
+    if (!hdsa_allocator_pool_allocate(&pool, (void**)&uc, &error_struct))
     {
         puts(error_struct.description);
         exit(1);
@@ -195,7 +192,7 @@ int main(void)
 
     int32_t* star;
 
-    if (!hdsa_allocator_list_allocate(&list, (ptrdiff_t)sizeof(int32_t), (ptrdiff_t)_Alignof(int32_t), (void**)&star, &error_struct))
+    if (!hdsa_allocator_pool_allocate(&pool, (void**)&star, &error_struct))
     {
         puts(error_struct.description);
         exit(1);
@@ -206,8 +203,8 @@ int main(void)
     *star = 10;
     printf("*star: %d\n\n\n", *star);
 
-    hdsa_allocator_list_deallocate(&list, (void*)uc);
-    hdsa_allocator_list_deallocate(&list, (void*)star);
+    hdsa_allocator_pool_deallocate(&pool, (void*)uc);
+    hdsa_allocator_pool_deallocate(&pool, (void*)star);
     uc = (char*)0;
     star = (int32_t*)0;
 
@@ -215,7 +212,7 @@ int main(void)
 
     char* uc2;
 
-    if (!hdsa_allocator_list_allocate(&list, (ptrdiff_t)sizeof(char) * 5, (ptrdiff_t)_Alignof(char), (void**)&uc2, &error_struct))
+    if (!hdsa_allocator_pool_allocate(&pool, (void**)&uc2, &error_struct))
     {
         puts(error_struct.description);
         exit(1);
@@ -238,7 +235,7 @@ int main(void)
 
     short* us;
 
-    if (!hdsa_allocator_list_allocate(&list, (ptrdiff_t)sizeof(short) * 3, (ptrdiff_t)_Alignof(short), (void**)&us, &error_struct))
+    if (!hdsa_allocator_pool_allocate(&pool, (void**)&us, &error_struct))
     {
         puts(error_struct.description);
         exit(1);
@@ -253,49 +250,55 @@ int main(void)
     printf("us[1]: %d\n", us[1]);
     printf("us[2]: %d\n\n\n", us[2]);
 
-    hdsa_allocator_list_deallocate(&list, (void*)uc2);
-    // hdsa_allocator_list_deallocate(&list, (void*)us);
+    hdsa_allocator_pool_deallocate(&pool, (void*)uc2);
+    // hdsa_allocator_pool_deallocate(&pool, (void*)us);
 
 
 
-    // temp* temp_out;
+    temp* temp_out;
 
-    // // for (ptrdiff_t i = 0; i < 1359;  i += 1)
-    // for (ptrdiff_t i = 0; i < 84;  i += 1)
-    // {
-    //     if (!hdsa_allocator_list_allocate(&list, (ptrdiff_t)sizeof(temp), (ptrdiff_t)_Alignof(temp), (void**)&temp_out, &error_struct))
-    //     {
-    //         puts(error_struct.description);
-    //         exit(1);
-    //     }
+    // for (ptrdiff_t i = 0; i < 1359;  i += 1)
+    for (ptrdiff_t i = 0; i < 252;  i += 1)
+    {
+        if (!hdsa_allocator_pool_allocate(&pool, (void**)&temp_out, &error_struct))
+        {
+            puts(error_struct.description);
+            exit(1);
+        }
 
-    //     // printf("i: %lld\n", i);
+        // printf("i: %lld\n", i);
 
-    //     // t = (temp*)hdsa_dynamic_array_object_at(&dynarr, index_temp);
-    //     // printf("Temp object %lld: %d, %d\n\n\n", i + 10, t->a, t->b);
-    // }
+        // t = (temp*)hdsa_dynamic_array_object_at(&dynarr, index_temp);
+        // printf("Temp object %lld: %d, %d\n\n\n", i + 10, t->a, t->b);
+    }
 
-    // hdsa_allocator_list_reset(&list);
+    if (!hdsa_allocator_pool_allocate(&pool, (void**)&temp_out, &error_struct))
+    {
+        puts(error_struct.description);
+        exit(1);
+    }
+
+    hdsa_allocator_pool_reset(&pool);
 
     // hdsa_allocator_stack_deallocate(&stack);
     // hdsa_allocator_stack_deallocate(&stack);
     // hdsa_allocator_stack_deallocate(&stack);
     // hdsa_allocator_stack_give_back_memory(&stack);
 
-    printf("\nus before resizing: %p\n", (void*)us);
+    // printf("\nus before resizing: %p\n", (void*)us);
 
-    short* temp_buff;
-    hdsa_allocator_list_reallocate(&list, (void**)&us, (ptrdiff_t)sizeof(short) * 16, (ptrdiff_t)_Alignof(short), (void**)&temp_buff, &error_struct);
+    // short* temp_buff;
+    // hdsa_allocator_pool_reallocate(&pool, (void**)&us, (ptrdiff_t)_Alignof(short), (void**)&temp_buff, &error_struct);
 
-    printf("us after resizing: %p\n", (void*)us);
-    printf("temp_buff: %p\n", (void*)temp_buff);
-    printf("Is temp_buff aligned? %s\n", ((hdsa_common_is_aligned((void*)temp_buff, (ptrdiff_t)_Alignof(short)))) ? "Yes!" :  "No!");
-    temp_buff[0] = 12;
-    temp_buff[1] = 14;
-    temp_buff[2] = 16;
-    printf("temp_buff[0]: %d\n", temp_buff[0]);
-    printf("temp_buff[1]: %d\n", temp_buff[1]);
-    printf("temp_buff[2]: %d\n\n\n", temp_buff[2]);
+    // printf("us after resizing: %p\n", (void*)us);
+    // printf("temp_buff: %p\n", (void*)temp_buff);
+    // printf("Is temp_buff aligned? %s\n", ((hdsa_common_is_aligned((void*)temp_buff, (ptrdiff_t)_Alignof(short)))) ? "Yes!" :  "No!");
+    // temp_buff[0] = 12;
+    // temp_buff[1] = 14;
+    // temp_buff[2] = 16;
+    // printf("temp_buff[0]: %d\n", temp_buff[0]);
+    // printf("temp_buff[1]: %d\n", temp_buff[1]);
+    // printf("temp_buff[2]: %d\n\n\n", temp_buff[2]);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1477,9 +1477,13 @@ bool hdsa_allocator_list_reallocate
         return false;
     }
 
-    // Choose the smallest of the 2 sizes and copy the data from old_memory to new_memory
-    ptrdiff_t copy_size = (old_size < new_size) ? old_size : new_size;
-    memcpy(new_memory, *old_memory, (size_t)copy_size);
+
+    if ((*old_memory))
+    {
+        // Choose the smallest of the 2 sizes and copy the data from old_memory to new_memory
+        ptrdiff_t copy_size = (old_size < new_size) ? old_size : new_size;
+        memcpy(new_memory, *old_memory, (size_t)copy_size);
+    }
 
     *allocation_out = new_memory;
     error_out->code = HDSA_ERROR_SUCCESS;

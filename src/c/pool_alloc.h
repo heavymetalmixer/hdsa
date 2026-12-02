@@ -227,9 +227,6 @@ void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self);
  * @param[in] new_size Must not be negative. If it's 0 old_memory is
  * deallocated and both old_memory and the pointer allocation_out is pointing
  * to are set to null. If it's bigger than 0 then a reallocation happens.
- * @param[in] new_alignment Alignment for the new allocation or resizing, must
- * be at least 1, and it will be rounded up to hdsa_Allocator_Pool_Free's
- * alignment.
  * @param[out] allocation_out Output pointer to pointer for the allocation,
  * must not be null.
  *
