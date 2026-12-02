@@ -522,6 +522,7 @@ bool hdsa_allocator_pool_allocate(hdsa_Allocator_Pool* const self, void** const 
 
 /**
  * @brief Deallocates a used node if the user-provided pointer is a used node.
+ * If the buffer/last_block is null, nothing is done.
  * @param[in] self Allocator_List pointer, must not be null.
  * @param[in] ptr Pointer being used byt the user, must not be null.
  */
@@ -535,6 +536,21 @@ void hdsa_allocator_pool_deallocate(hdsa_Allocator_Pool* const self, const void*
     hdsa_Allocator_Pool_Used* used_node = (hdsa_Allocator_Pool_Used*)0;
     hdsa_Allocator_Pool_Used* previous_node = (hdsa_Allocator_Pool_Used*)0;
     hdsa_Allocator_Pool_Free* free_node = (hdsa_Allocator_Pool_Free*)0;
+
+    if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
+    {
+        if (!self->v_alloc.last_block)
+        {
+            return;
+        }
+    }
+    else
+    {
+        if (!self->v_alloc.buffer)
+        {
+            return;
+        }
+    }
 
     if (!ptr)
     {
@@ -653,42 +669,36 @@ void hdsa_allocator_pool_give_back_memory(hdsa_Allocator_Pool* const self)
 }
 
 /**
- * @brief Usually it does a new allocation, copies the data from the existing
- * one and does a deallocation, but it's more complicated than that:
+ * @brief It's a multipurpose function that can do one of 3 things depending
+ * on the values of the inputs.
  *
- * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
- * there's no data copying.
- *
- * 2) On the other hand, if it ends up being the latest allocation then only
- * resize the latest allocation, no data copying is done.
- *
- * Given that this function looks for the user-provided pointer to be a node
- * inside the used list before doing anything else, it's quite slow if you
- * wanna use it for anything that isn't reallocating the data inside
- * old_memory in another node.
+ * It can only allocate, it can allocate and copy the data on the first
+ * alocation to the second one or it can deallocate.
  * @param[in] self The Allocator_Pool pointer, must not be null.
- * @param[in] old_memory The existing allocation pointer. *old_memory can be
- * null, if so, only the new allocation is done.
- * @param[in] new_size Must not be negative. If it's 0 old_memory is
- * deallocated and both old_memory and the pointer allocation_out is pointing
- * to are set to null. If it's bigger than 0 then a reallocation happens.
+ * @param[in] old_memory The existing allocation pointer. old_memory can be
+ * null or even not part of the same buffer. If it's null only the new
+ * allocation is done.
+ * @param[in] new_size New size for the allocation, must not be negative.
+ * If it's 0 the old_memory is deallocated is done and allocation_out is
+ * set to point to old_memory.
  * @param[out] allocation_out Output pointer to pointer for the allocation,
  * must not be null.
  *
- * If the allocation fails, the pointer allocation_out is pointing to is set to
- * null. If both sizes and aligments are the same (old_memory has its own
- * alignment), or new_size is 0 then allocation_out will point to old_memory.
+ * If the allocation fails the pointer, allocation_out is pointing to is set to
+ * null.
  *
- * Unlike resize in other allocators in this library, this version always does
- * a copy of the data to a different node, regardless if *old_memory is the
- * latest allocation or not.
+ * If the deallocation is done allocation_out will point to old_memory.
+ *
+ * If the new allocation is done regardless if the data is copied or not,
+ * allocation_out will point to the new allocation.
  * @param[out] error_out Pointer to the error struct, must not be null;
- * @returns True if resizing succeeds in any of its variants, false otherwise.
+ * @returns True if reallocation succeeds in any of its variants, false
+ * otherwise.
  */
 bool hdsa_allocator_pool_reallocate
 (
     hdsa_Allocator_Pool* const self,
-    void** const old_memory,
+    void* const old_memory,
     ptrdiff_t new_size,
     void** const allocation_out,
     hdsa_Error* const error_out
@@ -703,39 +713,12 @@ bool hdsa_allocator_pool_reallocate
 
     puts("*****************   POOL REALLOCATION!   ******************\n");
 
-    void* new_memory = (void*)0;
-    hdsa_Allocator_Pool_Used* old_node = (hdsa_Allocator_Pool_Used*)0;
-    hdsa_Allocator_Pool_Used* used_node = (hdsa_Allocator_Pool_Used*)0;
-
-    old_node = (hdsa_Allocator_Pool_Used*)((ptrdiff_t)*old_memory - (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Used));
-    used_node = self->used_head;
-
-    // Find if ptr/used_node is really inside this allocator, and if so, where
-    while (used_node && ((ptrdiff_t)used_node != (ptrdiff_t)old_node))
+    if (!old_memory)
     {
-        used_node = used_node->next;
-    }
-
-    if ((ptrdiff_t)used_node != (ptrdiff_t)old_node)
-    {
-        error_out->code = HDSA_ERROR_ALLOCATION_EXISTING_NODE_NOT_FOUND;
-        HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 3, "The Allocator_Pool couldn't find a used node that matches the pointer *old_memory.");
-
-        *allocation_out = (void*)0;
-        return false;
-    }
-
-    /**
-     * The new size being 0 means only deallocation, and if succeeds
-     * *old_memory and *allocation_out are set to null.
-     */
-    if (new_size == 0)
-    {
-        hdsa_allocator_pool_deallocate(self, old_memory);
-        *allocation_out = *old_memory;
-        error_out->code = HDSA_ERROR_SUCCESS;
-
-        return true;
+        if (!hdsa_allocator_pool_allocate(self, allocation_out, error_out))
+        {
+            return false;
+        }
     }
 
     if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
@@ -772,18 +755,43 @@ bool hdsa_allocator_pool_reallocate
         }
     }
 
-    if (!hdsa_allocator_pool_allocate(self, (void**)&new_memory, error_out))
+    hdsa_Allocator_Pool_Used* old_node = (hdsa_Allocator_Pool_Used*)((ptrdiff_t)old_memory - (ptrdiff_t)sizeof(hdsa_Allocator_Pool_Used));
+    hdsa_Allocator_Pool_Used* used_node = self->used_head;
+
+    // Find if ptr/used_node is really inside this allocator, and if so, where
+    while (used_node && ((ptrdiff_t)used_node != (ptrdiff_t)old_node))
     {
-        *allocation_out = new_memory;
+        used_node = used_node->next;
+    }
+
+    if ((ptrdiff_t)used_node != (ptrdiff_t)old_node)
+    {
+        error_out->code = HDSA_ERROR_ALLOCATION_EXISTING_NODE_NOT_FOUND;
+        HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 3, "The Allocator_Pool couldn't find a used node that matches the pointer *old_memory.");
+
+        *allocation_out = (void*)0;
         return false;
     }
 
-    if ((*old_memory))
+    /**
+     * The new size being 0 means only deallocation, and if succeeds
+     * *old_memory and *allocation_out are set to null.
+     */
+    if (new_size == 0)
     {
-        memcpy(new_memory, *old_memory, (size_t)self->object_size);
+        hdsa_allocator_pool_deallocate(self, old_memory);
+        *allocation_out = old_memory;
+        error_out->code = HDSA_ERROR_SUCCESS;
+
+        return true;
     }
 
-    *allocation_out = new_memory;
+    if (!hdsa_allocator_pool_allocate(self, allocation_out, error_out))
+    {
+        return false;
+    }
+
+    memcpy(*allocation_out, old_memory, (size_t)self->object_size);
     error_out->code = HDSA_ERROR_SUCCESS;
 
     return true;
@@ -798,7 +806,7 @@ bool hdsa_allocator_pool_generic_function
 (
     void* const allocator,
     hdsa_Allocator_Behavior alloc_func,
-    void** old_allocation,
+    void* old_allocation,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,

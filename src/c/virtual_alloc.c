@@ -707,10 +707,7 @@ bool hdsa_allocator_virtual_allocate(hdsa_Allocator_Virtual* const self, ptrdiff
 
 #endif
 
-    HDSA_BASIC_ASSERT(((PTRDIFF_MAX - real_commit_size) >= self->last_block->committed_block), "self->last_block->committed_block += real_commit_size went above the limits of ptrdiff_t.\n");
     self->last_block->committed_block += real_commit_size;
-
-    HDSA_BASIC_ASSERT(((PTRDIFF_MAX - real_commit_size) >= self->committed_total), "self->committed_total += real_commit_size went above the limits of ptrdiff_t.\n");
     self->committed_total += real_commit_size;
     *allocation_out = next_address;
     error_out->code = HDSA_ERROR_SUCCESS;
@@ -994,7 +991,7 @@ bool hdsa_allocator_virtual_generic_function
 (
     void* const allocator,
     hdsa_Allocator_Behavior alloc_func,
-    void** old_allocation,
+    void* old_allocation,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,

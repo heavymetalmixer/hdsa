@@ -384,43 +384,39 @@ void hdsa_allocator_arena_give_back_memory(hdsa_Allocator_Arena* const self)
 }
 
 /**
- * @brief Usually it does a new allocation, copies the data from the existing
- * one and does a deallocation, but it's more complicated than that:
+ * @brief It's a multipurpose function that can do one of 3 things depending
+ * on the values of the inputs.
  *
- * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
- * there's no data copying.
- *
- * 2) On the other hand, if it ends up being the latest allocation then only
- * resize the latest allocation, no data copying is done.
+ * It can only allocate, it can allocate and copy the data on the first
+ * alocation to the second one or it can deallocate.
  * @param[in] self The Allocator_Arena pointer, must not be null.
- * @param[in] old_memory The existing allocation pointer. *old_memory can be
+ * @param[in] old_memory The existing allocation pointer. old_memory can be
  * null or even not part of the same buffer. If it's null only the new
  * allocation is done.
  * @param[in] old_size Size of the existing allocation, must not be negative.
- * If both sizes are the same nothing is done.
+ * If it's 0 only the new allocation is done.
  * @param[in] new_size New size for the allocation, must not be negative.
- * If it's 0 nothing is done and the pointer allocation_out is pointing to
- * is set to old_memory.
+ * If it's 0 nothing is done and allocation_out is set to point to old_memory.
  * @param[in] new_alignment Alignment for the new allocation or resizing, must
  * be at least 1, and it will be rounded to a power of 2 (1 is one of those).
  * @param[out] allocation_out Output pointer to pointer for the allocation,
  * must not be null.
  *
- * If the allocation fails the pointer allocation_out is pointing to is set to
- * null. If both sizes and aligments are the same (old_memory has its own
- * alignment), or new_size is 0 then allocation_out will point to old_memory.
+ * If the allocation fails the pointer, allocation_out is pointing to is set to
+ * null.
  *
- * If old_memory is the latest allocation and both alignments are the same, but
- * both sizes are different no data copy is done, the allocation is changed in
- * size to new_size and the pointer allocation_out is poiting to will point to
- * old_memory.
+ * If the deallocation is done allocation_out will point to old_memory.
+ *
+ * If the new allocation is done regardless if the data is copied or not,
+ * allocation_out will point to the new allocation.
  * @param[out] error_out Pointer to the error struct, must not be null;
- * @returns True if resizing succeeds in any of its variants, false otherwise.
+ * @returns True if reallocation succeeds in any of its variants, false
+ * otherwise.
  */
 bool hdsa_allocator_arena_reallocate
 (
     hdsa_Allocator_Arena* const self,
-    void** const old_memory,
+    void* const old_memory,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,
@@ -431,226 +427,92 @@ bool hdsa_allocator_arena_reallocate
     HDSA_BASIC_ASSERT((error_out), "The error struct must not be null.\n");
     HDSA_BASIC_ASSERT((self), "The Allocator_Arena pointer is null.\n");
     HDSA_BASIC_ASSERT((allocation_out), "The allocation_out pointer is null.\n");
-    HDSA_BASIC_ASSERT((old_memory), "The old_memory pointer is null.\n");
     HDSA_BASIC_ASSERT((self->v_alloc.committed_total > 0), "The committed_total is 0 or negative.\n");
     HDSA_BASIC_ASSERT((old_size > -1), "The size for the existing allocation can't be negative.\n");
     HDSA_BASIC_ASSERT((new_size > -1), "The size for the resized/new allocation can't be negative.\n");
     HDSA_BASIC_ASSERT((new_alignment > 0), "The new alignment can't be negative nor 0.\n");
 
-    void* new_memory = (void*)0;
-    ptrdiff_t real_new_alignment = 0, previous_address = 0, buffer_address = 0, end_address = 0;
+    ptrdiff_t real_new_alignment = (hdsa_common_is_power_of_two(new_alignment)) ? new_alignment : hdsa_common_round_pow_two(new_alignment);
 
-    switch(self->v_alloc.mode)
+    if (!old_memory || (old_size == 0))
     {
-        case HDSA_ALLOCATOR_VIRTUAL_EXTERNAL:
+        if (!hdsa_allocator_arena_allocate(self, new_size, real_new_alignment, allocation_out, error_out))
         {
-            // If both sizes are the same nothing is done
-            if (old_size == new_size)
+            return false;
+        }
+
+        error_out->code = HDSA_ERROR_SUCCESS;
+        return true;
+    }
+
+    /**
+     * The new size being 0 means only deallocation, but arena allocators don't do
+     * individual deallocations.
+     */
+    if (new_size == 0)
+    {
+        *allocation_out = old_memory;
+        error_out->code = HDSA_ERROR_SUCCESS;
+
+        return true;
+    }
+
+    ptrdiff_t maximum_size =  new_size + real_new_alignment - 1;
+
+    if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
+    {
+        if (!self->v_alloc.last_block)
+        {
+            if (!hdsa_allocator_arena_init_static(self, maximum_size * 4, maximum_size, error_out))
             {
-                error_out->code = HDSA_ERROR_SUCCESS;
-                *allocation_out = *old_memory;
-
-                return true;
-            }
-
-            /**
-             * The new size being 0 means only deallocation, but arena allocators don't do
-             * individual deallocations
-             */
-            if (new_size == 0)
-            {
-                *allocation_out = *old_memory;
-                error_out->code = HDSA_ERROR_SUCCESS;
-
-                return true;
-            }
-
-            if (!self->v_alloc.buffer)
-            {
-                self->previous_offset = 0;
-                self->current_offset = 0;
-                self->allocation_amount = 0;
-                self->used_total = 0;
-
-                self->v_alloc.reserved_total = 0;
-                self->v_alloc.committed_total = 0;
-                self->v_alloc.last_block = (hdsa_Allocator_Memory_Block*)0;
-
-                error_out->code = HDSA_ERROR_ALLOCATION_NULL_BUFFER;
-                HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 12, "While in External mode the Allocator_Arena has a null buffer when trying to resize an allocation.");
-
                 *allocation_out = (void*)0;
                 return false;
             }
-
-            real_new_alignment = (hdsa_common_is_power_of_two(new_alignment)) ? new_alignment : hdsa_common_round_pow_two(new_alignment);
-
-            buffer_address = (ptrdiff_t)self->v_alloc.buffer;
-            end_address = buffer_address + self->v_alloc.committed_total;
-            previous_address = buffer_address + self->previous_offset;
-
-            /**
-             * If old-memory isn't the last allocation or even if it is, if the alignment
-             * on the latest allocation isn't the same as "new_alignment" then do a new
-             * allocation.
-             */
-            if
-            (
-                ((ptrdiff_t)*old_memory != previous_address) ||
-                (!hdsa_common_is_aligned((void*)previous_address, real_new_alignment))
-            )
+        }
+    }
+    else if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_DYNAMIC)
+    {
+        if (!self->v_alloc.last_block)
+        {
+            if (!hdsa_allocator_arena_init_dynamic(self, maximum_size * 4, maximum_size, error_out))
             {
-                if (!hdsa_allocator_arena_allocate(self, new_size, real_new_alignment, (void**)&new_memory, error_out))
-                {
-                    *allocation_out = new_memory;
-                    return false;
-                }
-
-                /**
-                 * If old_memory isn't null and old_size is at least 1 copy the data from
-                 * old_memory to the new allocation in the arena.
-                 */
-                if (*old_memory && (old_size > 0))
-                {
-                    // Choose the smallest of the 2 sizes and copy the data from old_memory to new_memory
-                    ptrdiff_t copy_size = (old_size < new_size) ? old_size : new_size;
-                    memcpy(new_memory, *old_memory, (size_t)copy_size);
-                }
-
-                *allocation_out = new_memory;
-                error_out->code = HDSA_ERROR_SUCCESS;
-
-                return true;
-            }
-
-            // Checking if new_size doesn't fit inside the buffer as the size of the latest allocation
-            if ((previous_address + new_size) > end_address)
-            {
-                error_out->code = HDSA_ERROR_ALLOCATION_NOT_ENOUGH_MEMORY;
-                HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, Not enough space, __LINE__ - 1, "The buffer of Allocator_Arena doesn't have enough space for new allocation size.");
-
+                *allocation_out = (void*)0;
                 return false;
             }
-
-            self->used_total -= (self->current_offset - self->previous_offset); // Subtracting the existing last allocation's size from used_total
-            self->current_offset = self->previous_offset + new_size;
-            self->used_total += (self->current_offset - self->previous_offset); // Adding the new allocation's size to used_total
-
-            *allocation_out = *old_memory;
-            error_out->code = HDSA_ERROR_SUCCESS;
-
-            return true;
-        } break;
-
-        case HDSA_ALLOCATOR_VIRTUAL_STATIC:
-        case HDSA_ALLOCATOR_VIRTUAL_DYNAMIC:
+        }
+    }
+    else
+    {
+        if (!self->v_alloc.buffer)
         {
-            // If both sizes are the same nothing is done
-            if (old_size == new_size)
-            {
-                error_out->code = HDSA_ERROR_SUCCESS;
-                *allocation_out = *old_memory;
+            self->previous_offset = 0;
+            self->current_offset = 0;
+            self->allocation_amount = 0;
+            self->used_total = 0;
 
-                return true;
-            }
+            self->v_alloc.reserved_total = 0;
+            self->v_alloc.committed_total = 0;
+            self->v_alloc.last_block = (hdsa_Allocator_Memory_Block*)0;
 
-            /**
-             * The new size being 0 means only deallocation, but arena allocators don't do
-             * individual deallocations
-             */
-            if (new_size == 0)
-            {
-                *allocation_out = *old_memory;
-                error_out->code = HDSA_ERROR_SUCCESS;
+            error_out->code = HDSA_ERROR_ALLOCATION_NULL_BUFFER;
+            HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, !self->v_alloc.buffer, __LINE__ - 12, "While in External mode the Allocator_Arena has a null buffer when trying to resize an allocation.");
 
-                return true;
-            }
-
-            real_new_alignment = (hdsa_common_is_power_of_two(new_alignment)) ? new_alignment : hdsa_common_round_pow_two(new_alignment);
-
-            if (!self->v_alloc.last_block)
-            {
-                ptrdiff_t maximum_size =  new_size + real_new_alignment - 1;
-
-                if (self->v_alloc.mode == HDSA_ALLOCATOR_VIRTUAL_STATIC)
-                {
-                    if (!hdsa_allocator_arena_init_static(self, maximum_size * 4, maximum_size, error_out))
-                    {
-                        *allocation_out = (void*)0;
-                        return false;
-                    }
-                }
-                else
-                {
-                    if (!hdsa_allocator_arena_init_dynamic(self, maximum_size * 4, maximum_size, error_out))
-                    {
-                        *allocation_out = (void*)0;
-                        return false;
-                    }
-                }
-            }
-
-            buffer_address = (ptrdiff_t)self->v_alloc.last_block;
-            end_address = buffer_address + self->v_alloc.committed_total;
-            previous_address = buffer_address + self->previous_offset;
-
-            /**
-             * If old-memory isn't the last allocation or even if it is, if the alignment
-             * on the latest allocation isn't the same as "new_alignment" then do a new
-             * allocation.
-             */
-            if
-            (
-                ((ptrdiff_t)*old_memory != previous_address) ||
-                (!hdsa_common_is_aligned((void*)previous_address, real_new_alignment)) ||
-                ((previous_address + new_size) > end_address)
-            )
-            {
-                if (!hdsa_allocator_arena_allocate(self, new_size, real_new_alignment, (void**)&new_memory, error_out))
-                {
-                    *allocation_out = new_memory;
-                    return false;
-                }
-
-                /**
-                 * If old_memory isn't null and old_size is at least 1 copy the data from
-                 * old_memory to the new allocation in the arena.
-                 */
-                if (*old_memory && (old_size > 0))
-                {
-                    // Choose the smallest of the 2 sizes and copy the data from old_memory to new_memory
-                    ptrdiff_t copy_size = (old_size < new_size) ? old_size : new_size;
-                    memcpy(new_memory, *old_memory, (size_t)copy_size);
-                }
-
-                // Here should go the deallocation of old_memory if this wasn't an Arena
-
-                *allocation_out = new_memory;
-                error_out->code = HDSA_ERROR_SUCCESS;
-
-                return true;
-            }
-
-            self->used_total -= (self->current_offset - self->previous_offset); // Subtracting the existing last allocation's size from used_total
-            self->v_alloc.last_block->used_block -= (self->current_offset - self->previous_offset);
-
-            self->current_offset = self->previous_offset + new_size;
-
-            self->used_total += (self->current_offset - self->previous_offset); // Adding the new allocation's size to used_total
-            self->v_alloc.last_block->used_block += (self->current_offset - self->previous_offset);
-
-            *allocation_out = *old_memory;
-            error_out->code = HDSA_ERROR_SUCCESS;
-
-            return true;
-        } break;
+            *allocation_out = (void*)0;
+            return false;
+        }
     }
 
-    error_out->code = HDSA_ERROR_ALLOCATION_WRONG_MODE;
-    HDSA_ERROR_FORMATED_STRING(error_out->description, error_out->code, Wrong mode integer, __LINE__ - 3, "The Allocator_Arena mode isn't External, Static nor Dynamic.");
-    *allocation_out = (void*)0;
+    if (!hdsa_allocator_arena_allocate(self, new_size, real_new_alignment, allocation_out, error_out))
+    {
+        return false;
+    }
 
-    return false;
+    // Choose the smallest of the 2 sizes and copy the data from old_memory to new_memory
+    ptrdiff_t copy_size = (old_size < new_size) ? old_size : new_size;
+    memcpy(*allocation_out, old_memory, (size_t)copy_size);
+    error_out->code = HDSA_ERROR_SUCCESS;
+
+    return true;
 }
 
 /**
@@ -662,7 +524,7 @@ bool hdsa_allocator_arena_generic_function
 (
     void* const allocator,
     hdsa_Allocator_Behavior alloc_func,
-    void** old_allocation,
+    void* old_allocation,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,

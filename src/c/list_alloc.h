@@ -225,6 +225,7 @@ bool hdsa_allocator_list_allocate(hdsa_Allocator_List* const self, ptrdiff_t siz
 
 /**
  * @brief Deallocates a used node if the user-provided pointer is a used node.
+ * If the buffer/last_block is null, nothing is done.
  * @param[in] self Allocator_List pointer, must not be null.
  * @param[in] ptr Pointer being used byt the user, must not be null.
  */
@@ -249,47 +250,38 @@ void hdsa_allocator_list_reset(hdsa_Allocator_List* const self);
 void hdsa_allocator_list_give_back_memory(hdsa_Allocator_List* const self);
 
 /**
- * @brief Usually it does a new allocation, copies the data from the existing
- * one and does a deallocation, but it's more complicated than that:
+ * @brief It's a multipurpose function that can do one of 3 things depending
+ * on the values of the inputs.
  *
- * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
- * there's no data copying.
- *
- * 2) Unlike resize in other allocators in this library, this version always does
- * a copy of the data to a different node, regardless if *old_memory is the
- * latest allocation or not.
- *
- * Given that this function looks for the user-provided pointer to be a node
- * inside the used list before doing anything else, it's quite slow if you
- * wanna use it for anything that isn't reallocating the data inside
- * old_memory in another node.
+ * It can only allocate, it can allocate and copy the data on the first
+ * alocation to the second one or it can deallocate.
  * @param[in] self The Allocator_List pointer, must not be null.
- * @param[in] old_memory The existing allocation pointer. *old_memory can be
- * null, if so, only the new allocation is done.
- * @param[in] old_size Size of the existing allocation, must not be negative.
- * It will be rounded up to a multiple of hdsa_Allocator_List_Free's
- * alignment. If both sizes after the rounding end up being the same,
- * this function does nothing and allocation_out will point to old_memory.
+ * @param[in] old_memory The existing allocation pointer. old_memory can be
+ * null or even not part of the same buffer. If it's null only the new
+ * allocation is done.
  * @param[in] new_size New size for the allocation, must not be negative.
- * If it's 0 old_memory is deallocated and both old_memory and the pointer
- * allocation_out is pointing to are set to null. If it's at least 1 it will
- * be rounded up to a multiple of hdsa_Allocator_List_Free's alignment.
+ * If it's 0 the old_memory is deallocated is done and allocation_out is
+ * set to point to old_memory.
  * @param[in] new_alignment Alignment for the new allocation or resizing, must
- * be at least 1, and it will be rounded up to hdsa_Allocator_List_Free's
- * alignment.
+ * be at least 1, and it will be rounded to a power of 2 (1 is one of those).
  * @param[out] allocation_out Output pointer to pointer for the allocation,
  * must not be null.
  *
- * If the allocation fails, the pointer allocation_out is pointing to is set to
- * null. If both sizes and aligments are the same (old_memory has its own
- * alignment), or new_size is 0 then allocation_out will point to old_memory.
+ * If the allocation fails the pointer, allocation_out is pointing to is set to
+ * null.
+ *
+ * If the deallocation is done allocation_out will point to old_memory.
+ *
+ * If the new allocation is done regardless if the data is copied or not,
+ * allocation_out will point to the new allocation.
  * @param[out] error_out Pointer to the error struct, must not be null;
- * @returns True if resizing succeeds in any of its variants, false otherwise.
+ * @returns True if reallocation succeeds in any of its variants, false
+ * otherwise.
  */
 bool hdsa_allocator_list_reallocate
 (
     hdsa_Allocator_List* const self,
-    void** const old_memory,
+    void* const old_memory,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,
     void** const allocation_out,
@@ -305,7 +297,7 @@ bool hdsa_allocator_list_generic_function
 (
     void* const allocator,
     hdsa_Allocator_Behavior alloc_func,
-    void** old_allocation,
+    void* old_allocation,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,

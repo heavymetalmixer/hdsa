@@ -272,33 +272,37 @@ int main(void)
         // printf("Temp object %lld: %d, %d\n\n\n", i + 10, t->a, t->b);
     }
 
-    if (!hdsa_allocator_pool_allocate(&pool, (void**)&temp_out, &error_struct))
-    {
-        puts(error_struct.description);
-        exit(1);
-    }
+    // if (!hdsa_allocator_pool_allocate(&pool, (void**)&temp_out, &error_struct))
+    // {
+    //     puts(error_struct.description);
+    //     exit(1);
+    // }
 
-    hdsa_allocator_pool_reset(&pool);
+    // hdsa_allocator_pool_reset(&pool);
 
     // hdsa_allocator_stack_deallocate(&stack);
     // hdsa_allocator_stack_deallocate(&stack);
     // hdsa_allocator_stack_deallocate(&stack);
     // hdsa_allocator_stack_give_back_memory(&stack);
 
-    // printf("\nus before resizing: %p\n", (void*)us);
+    printf("\nus before resizing: %p\n", (void*)us);
 
-    // short* temp_buff;
-    // hdsa_allocator_pool_reallocate(&pool, (void**)&us, (ptrdiff_t)_Alignof(short), (void**)&temp_buff, &error_struct);
+    short* temp_buff;
+    if (!hdsa_allocator_pool_reallocate(&pool, (void*)us, (ptrdiff_t)_Alignof(short), (void**)&temp_buff, &error_struct))
+    {
+        puts(error_struct.description);
+        exit(1);
+    }
 
-    // printf("us after resizing: %p\n", (void*)us);
-    // printf("temp_buff: %p\n", (void*)temp_buff);
-    // printf("Is temp_buff aligned? %s\n", ((hdsa_common_is_aligned((void*)temp_buff, (ptrdiff_t)_Alignof(short)))) ? "Yes!" :  "No!");
-    // temp_buff[0] = 12;
-    // temp_buff[1] = 14;
-    // temp_buff[2] = 16;
-    // printf("temp_buff[0]: %d\n", temp_buff[0]);
-    // printf("temp_buff[1]: %d\n", temp_buff[1]);
-    // printf("temp_buff[2]: %d\n\n\n", temp_buff[2]);
+    printf("us after resizing: %p\n", (void*)us);
+    printf("temp_buff: %p\n", (void*)temp_buff);
+    printf("Is temp_buff aligned? %s\n", ((hdsa_common_is_aligned((void*)temp_buff, (ptrdiff_t)_Alignof(short)))) ? "Yes!" :  "No!");
+    temp_buff[0] = 12;
+    temp_buff[1] = 14;
+    temp_buff[2] = 16;
+    printf("temp_buff[0]: %d\n", temp_buff[0]);
+    printf("temp_buff[1]: %d\n", temp_buff[1]);
+    printf("temp_buff[2]: %d\n\n\n", temp_buff[2]);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

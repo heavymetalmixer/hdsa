@@ -192,43 +192,40 @@ void hdsa_allocator_arena_reset(hdsa_Allocator_Arena* const self);
 void hdsa_allocator_arena_give_back_memory(hdsa_Allocator_Arena* const self);
 
 /**
- * @brief Usually it does a new allocation, copies the data from the existing
- * one and does a deallocation, but it's more complicated than that:
+ * @brief It's a multipurpose function that can do one of 3 things depending
+ * on the values of the inputs.
  *
- * 1) If "old_memory" is null or "old_size" is 0 the new allocation is done but
- * there's no data copying.
- *
- * 2) On the other hand, if it ends up being the latest allocation then only
- * resize the latest allocation, no data copying is done.
+ * It can only allocate, it can allocate and copy the data on the first
+ * alocation to the second one or it can deallocate (but arena allocators
+ * can't do individual deallocations so this option does nothing).
  * @param[in] self The Allocator_Arena pointer, must not be null.
- * @param[in] old_memory The existing allocation pointer. It can be null or
- * even not part of the same buffer. If it's null only the new allocation is
- * done.
+ * @param[in] old_memory The existing allocation pointer. old_memory can be
+ * null or even not part of the same buffer. If it's null only the new
+ * allocation is done.
  * @param[in] old_size Size of the existing allocation, must not be negative.
- * If both sizes are the same nothing is done.
+ * If it's 0 only the new allocation is done.
  * @param[in] new_size New size for the allocation, must not be negative.
- * If it's 0 nothing is done and the pointer allocation_out is pointing to
- * is set to old_memory.
+ * If it's 0 nothing is done and allocation_out is set to point to old_memory.
  * @param[in] new_alignment Alignment for the new allocation or resizing, must
  * be at least 1, and it will be rounded to a power of 2 (1 is one of those).
  * @param[out] allocation_out Output pointer to pointer for the allocation,
  * must not be null.
  *
- * If the allocation fails the pointer allocation_out is pointing to is set to
- * null. If both sizes and aligments are the same (old_memory has its own
- * alignment), or new_size is 0 then allocation_out will point to old_memory.
+ * If the allocation fails the pointer, allocation_out is pointing to is set to
+ * null.
  *
- * If old_memory is the latest allocation and both alignments are the same, but
- * both sizes are different no data copy is done, the allocation is changed in
- * size to new_size and the pointer allocation_out is poiting to will point to
- * old_memory.
+ * If the deallocation is done allocation_out will point to old_memory.
+ *
+ * If the new allocation is done regardless if the data is copied or not,
+ * allocation_out will point to the new allocation.
  * @param[out] error_out Pointer to the error struct, must not be null;
- * @returns True if resizing succeeds in any of its variants, false otherwise.
+ * @returns True if reallocation succeeds in any of its variants, false
+ * otherwise.
  */
 bool hdsa_allocator_arena_reallocate
 (
     hdsa_Allocator_Arena* const self,
-    void** const old_memory,
+    void* const old_memory,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,
@@ -245,7 +242,7 @@ bool hdsa_allocator_arena_generic_function
 (
     void* const allocator,
     hdsa_Allocator_Behavior alloc_func,
-    void** old_allocation,
+    void* old_allocation,
     ptrdiff_t old_size,
     ptrdiff_t new_size,
     ptrdiff_t new_alignment,
