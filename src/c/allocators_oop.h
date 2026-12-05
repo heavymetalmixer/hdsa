@@ -14,7 +14,7 @@
  * vptr.
  *
  * This code exists just as a reminder to myself as how more-or-less dynamic
- * polymorphism is to be done in C.
+ * polymorphism is to be done in C, you can delete this header if you want.
  */
 typedef struct hdsa_Allocator_Vtable hdsa_Allocator_Vtable;
 

@@ -37,14 +37,10 @@ else()
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY VALUE "Debug")
 endif()
 
-option(BUILD_SHARED_LIBS "Enable compilation of shared/dynamic libraries" OFF)
+# option(BUILD_SHARED_LIBS "Enable compilation of shared/dynamic libraries" OFF)
 option(ENABLE_TESTING "Enable testing builds" OFF)
 
-# C++ files to link
-# set(SOURCE_FILES
-#     src/hdsa.cpp)
-
-# C files to link
+# C files to compile
 set(SOURCE_FILES
     src/c/common.c
     src/c/virtual_alloc.c
@@ -52,16 +48,41 @@ set(SOURCE_FILES
     src/c/stack_alloc.c
     src/c/list_alloc.c
     src/c/pool_alloc.c
-    src/c/dynamic_array.c
-    src/hdsa.c)
+    src/c/dynamic_array.c)
 
-add_executable(${PROJECT_NAME} ${SOURCE_FILES})
+set(LIBRARY_NAME "${PROJECT_NAME}lib")
+
+# Step to compile the library before the executable.
+add_library(${LIBRARY_NAME} STATIC ${SOURCE_FILES})
+# add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES}) # AKA "Dynamic", it's the one that builds .so libraries in Linux, .dylib in Mac and .dll in Windows. It is advised to export symbols.
+# add_library(${PROJECT_NAME} MODULE ${SOURCE_FILES}) # This one is like SHARED but linked at runtime, more info here: https://cmake.org/cmake/help/latest/manual/cmake-buildsystem.7.html#module-libraries
+
+# Directories for the library
+set_target_properties(
+    ${LIBRARY_NAME} PROPERTIES LIBRARY_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/bin/debug/x64
+    ${LIBRARY_NAME} PROPERTIES LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/bin/relwithdebinfo/x64
+    ${LIBRARY_NAME} PROPERTIES LIBRARY_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/bin/release/x64
+    ${LIBRARY_NAME} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/bin/debug/x64
+    ${LIBRARY_NAME} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/bin/relwithdebinfo/x64
+    ${LIBRARY_NAME} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/bin/release/x64
+)
+
+# Now, compile the executable and link it to the already compiled library.
+add_executable(${PROJECT_NAME} src/hdsa.c)
+# add_executable(${PROJECT_NAME} src/hdsa.cpp)
+
+# To link a library to a target, the target must know where the library is first.
+target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_BINARY_DIR}/bin/${CMAKE_BUILD_TYPE}/x64)
+
+# Step to link an already compiled library.
+# The first name is the target's name, the second name is the library's name without prefixes nor sufixes.
+target_link_libraries(${PROJECT_NAME} ${LIBRARY_NAME})
 
 # Necessary for some C++ 23 and 26 features
-target_link_libraries(${PROJECT_NAME} PUBLIC stdc++exp)
+# target_link_libraries(${PROJECT_NAME} PUBLIC stdc++exp)
 
-# set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_CURRENT_SOURCE_DIR})
-
+# The directories were written with RUNTIME, LIBRARY and ARCHIVE to make sure all binaries go to the same folders
+# More info here: https://cmake.org/cmake/help/latest/manual/cmake-buildsystem.7.html#runtime-output-artifacts
 set_target_properties(
     ${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/bin/debug/x64
     ${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO ${CMAKE_BINARY_DIR}/bin/relwithdebinfo/x64
