@@ -42,7 +42,7 @@
         {
             "type": "cppbuild",
             "label": "C/C++: CMake CONFIGURE DEBUG",
-            "command": "cmake -S . -G \"Ninja\" -B build -DCMAKE_BUILD_TYPE=Debug",
+            "command": "cmake -DCMAKE_PREFIX_PATH=\"libs/installed\" -S . -G \"Ninja\" -B build -DCMAKE_BUILD_TYPE=Debug",
             "args": [],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -56,7 +56,7 @@
         {
             "type": "cppbuild",
             "label": "C/C++: CMake CONFIGURE RELWITHDEBINFO",
-            "command": "cmake -S . -G \"Ninja\" -B build -DCMAKE_BUILD_TYPE=Relwithdebinfo",
+            "command": "cmake -DCMAKE_PREFIX_PATH=\"libs/installed\" -S . -G \"Ninja\" -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo",
             "args": [],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -70,7 +70,7 @@
         {
             "type": "cppbuild",
             "label": "C/C++: CMake CONFIGURE RELEASE",
-            "command": "cmake -S . -G \"Ninja\" -B build -DCMAKE_BUILD_TYPE=Release",
+            "command": "cmake -DCMAKE_PREFIX_PATH=\"libs/installed\" -S . -G \"Ninja\" -B build -DCMAKE_BUILD_TYPE=Release",
             "args": [],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -80,6 +80,48 @@
                 "isDefault": false
             },
             "detail": "CMake command to generate project files"
+        },
+        {
+            "type": "cppbuild",
+            "label": "C/C++: CMake INSTALL DEBUG",
+            "command": "cmake --install build --config Debug --prefix ${workspaceFolder}/libs/installed",
+            "args": [],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "detail": "CMake command to install library binaries and cmake configuration files"
+        },
+        {
+            "type": "cppbuild",
+            "label": "C/C++: CMake INSTALL REDWITHDEBINFO",
+            "command": "cmake --install build --config RelWithDebInfo --prefix ${workspaceFolder}/libs/installed",
+            "args": [],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "detail": "CMake command to install library binaries and cmake configuration files"
+        },
+        {
+            "type": "cppbuild",
+            "label": "C/C++: CMake INSTALL RELEASE",
+            "command": "cmake --install build --config Release --prefix ${workspaceFolder}/libs/installed",
+            "args": [],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "detail": "CMake command to install library binaries and cmake configuration files"
         },
         {
             "type": "cppbuild",
